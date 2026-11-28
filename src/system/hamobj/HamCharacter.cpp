@@ -314,7 +314,7 @@ void HamCharacter::Enter() {
         BoneServo()->Regulate(nullptr);
     }
     if (Regulator()) {
-        Regulator()->SetWaypoint(nullptr);
+        Regulator()->Clear();
     }
     mUsedRestStep = nullptr;
     TheSynth->AddPlayHandler(this);
@@ -856,7 +856,7 @@ DataNode HamCharacter::OnCamTeleport(DataArray *a) {
     Transform &localXfm = mWaypoint->DirtyLocalXfm();
     localXfm = LocalXfm();
     if (Regulator()) {
-        Regulator()->SetWaypoint(nullptr);
+        Regulator()->Clear();
     }
     return 0;
 }

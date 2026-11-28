@@ -33,8 +33,10 @@ public:
     NEW_OBJ(CharIKFoot)
     REGISTER_OBJ(CharIKFoot)
 
+    State GetState() const { return mState; }
     RndTransformable *GetData() const { return mData; }
     int GetDataIndex() const { return mDataIndex; }
+    //  public: float GetDistanceBetweenDesiredPostionAndIK();
 
 protected:
     CharIKFoot();

@@ -34,15 +34,18 @@ public:
     NEW_OBJ(HamRegulate)
     REGISTER_OBJ(HamRegulate)
 
-    void RegulateWay(Waypoint *, float);
-    void SetWaypoint(Waypoint *w) { mWay = w; }
+    void Clear() { mWay = nullptr; }
+    void RegulateWay(Waypoint *way, float beats);
+    //   public: void RegulatePos(Waypoint*, float, const Vector3&);
+    //   public: void SetMaxSpeed(float);
 
 protected:
     HamRegulate();
 
     virtual void SetName(const char *, ObjectDir *);
 
-    void Regulate(Vector3 &, float &);
+    void Regulate(Vector3 &dPos, float &dAng);
+    //   protected: float GetBeatHorizon();
 
     Character *mMe; // 0x10
     ObjPtr<Waypoint> mWay; // 0x14

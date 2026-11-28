@@ -62,7 +62,7 @@ void MocapSkeletonIterator::Update() {
         );
     }
     HamRegulate *reg = mDancer->Regulator();
-    reg->SetWaypoint(nullptr);
+    reg->Clear();
     mDancer->Poll();
     if (mSkeleton.IsTracked()) {
         AddToHistory(0, mSkeleton);
