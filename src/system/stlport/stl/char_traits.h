@@ -269,7 +269,7 @@ public:
   
   static wchar_t* _STLP_CALL copy(wchar_t* __dest, const wchar_t* __src, size_t __n) {
 #    ifndef N_PLAT_NLM
-    return wmemcpy(__dest, __src, __n);
+    return (wchar_t*)memcpy((char*)__dest, (const char*)__src, __n * sizeof(wchar_t));
 #    else
     wchar_t *tmp = __dest;
     while ( __n-- != 0 ) {
