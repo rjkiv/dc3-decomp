@@ -279,18 +279,26 @@ update:
 void LiveCameraInput::TextureStore::UpdateFromColorBuffer(LiveCameraInput *pCam) {
     void *output = nullptr;
     mTex->TexelsLock(output);
+    unsigned short *pOutput = (unsigned short *)output;
     g_colorBufferUpdate1++;
     D3DLineTexture *pTexture = (D3DLineTexture *)pCam->StreamBufferData(kBufferColor);
     if (pTexture) {
         LockedRect texels;
         pCam->LockStream(pTexture, texels);
         g_colorBufferUpdate2++;
-        unsigned int u7 = (mTex->TexelsPitch() >> 1) - 640;
-        unsigned int u6 = (texels.mPitch >> 2) - 320;
-        unsigned short *pOutput = (unsigned short *)output;
+        unsigned int *pPitch = (unsigned int *)texels.mBits - 1;
+        unsigned int u7 = (mTex->TexelsPitch() / 2) - 640;
+        unsigned int u6 = ((unsigned int)texels.mPitch / 4) - 320;
         for (int i = 0; i < 480; i++) {
             for (int j = 0; j < 320; j++) {
+                unsigned int curPitch = *++pPitch;
+                int u = ((curPitch >> 24) & 0xFF) - 128;
+                int v = ((curPitch >> 8) & 0xFF) - 128;
+                *pOutput++ = YUVtoRGB((curPitch >> 16) & 0xFF, u, v);
+                *pOutput++ = YUVtoRGB(curPitch & 0xFF, u, v);
             }
+            pOutput += u7;
+            pPitch += u6;
         }
         pTexture->UnlockRect(0);
     }
