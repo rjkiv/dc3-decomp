@@ -5,6 +5,7 @@
 #include "gesture/SkeletonUpdate.h"
 #include "gesture/SpeechMgr.h"
 #include "macros.h"
+#include "math/Mtx.h"
 #include "math/Utl.h"
 #include "obj/Data.h"
 #include "obj/DataFunc.h"
@@ -37,14 +38,23 @@
 #include "xdk/xapilibi/xbox.h"
 #include <cstring>
 
+LiveCameraInput *LiveCameraInput::sInstance;
+bool g_startMetering;
+int g_ColorPollCnt;
+int g_ColorNoFrameDataCnt;
+int side;
 int g_colorBufferUpdate1;
 int g_colorBufferUpdate2;
+int g_colorBufferUpdate3;
+int g_colorBufferUpdate4;
 
 namespace {
     bool gDebugDepth;
     const int mWidth = 320;
     const int mHeight = 240;
     const int mBpp = 16;
+
+    unsigned short YUVtoRGB(int, int, int);
 
     bool GetExposureRegion(struct _NUI_CAMERA_AE_ROI &cam) {
         static Symbol kinect("kinect");
@@ -123,10 +133,12 @@ void CameraDump(const char *c) {
     RndTex *tex = input->GetStreamTex(LiveCameraInput::kBufferDepth);
     int size = tex->Width() * tex->Height() * tex->Bpp() / 8;
     void *buf = MemAlloc(size, "unknown", 0, "unknown");
-    void *texels = nullptr;
-    tex->TexelsLock(texels);
-    memcpy(buf, texels, size);
-    tex->TexelsUnlock();
+    {
+        void *texels = nullptr;
+        tex->TexelsLock(texels);
+        memcpy(buf, texels, size);
+        tex->TexelsUnlock();
+    }
     FileStream stream(c, FileStream::kWrite, true);
     if (stream.Fail()) {
         MILO_NOTIFY("Screenshot failed; could not open destination file (%s).", c);
@@ -150,9 +162,22 @@ DataNode OnCameraDebugDepth(DataArray *a) {
     return 0;
 }
 
-LiveCameraInput *LiveCameraInput::sInstance;
-int g_ColorPollCnt;
-int g_ColorNoFrameDataCnt;
+float gTempPortraitOffset = 0.125f;
+
+void CamTexClip::StoreTextureClip(
+    RndTex *pTex, float xoff, float yoff, float width, float height
+) {
+    float f4 = gTempPortraitOffset / 3 + yoff;
+    mTex = pTex;
+    mTexGen = Transform::GetIdentity();
+    Scale(mTexGen.m.x, 0.20625f, mTexGen.m.x);
+
+    mTexGen.v.x = Clamp(0.10312499850988388f, 0.8968750238418579f, xoff);
+    mTexGen.v.y = Clamp(0.1666666716337204f, 0.8333333134651184f, f4);
+
+    Scale(mTexGen.m.y, 1.0f / 3.0f, mTexGen.m.y);
+    Scale(mTexGen.m.z, 1.0f, mTexGen.m.z);
+}
 
 #pragma region TextureStore
 
@@ -249,6 +274,26 @@ void LiveCameraInput::TextureStore::StoreDepthBufferClip(
     MILO_ASSERT(mTex->GetType() == RndTex::kScratch, 0x662);
 update:
     UpdateFromDepthBufferClip(cam, left, top);
+}
+
+void LiveCameraInput::TextureStore::UpdateFromColorBuffer(LiveCameraInput *pCam) {
+    void *output = nullptr;
+    mTex->TexelsLock(output);
+    g_colorBufferUpdate1++;
+    D3DLineTexture *pTexture = (D3DLineTexture *)pCam->StreamBufferData(kBufferColor);
+    if (pTexture) {
+        LockedRect texels;
+        pCam->LockStream(pTexture, texels);
+        g_colorBufferUpdate2++;
+        unsigned int u7 = (mTex->TexelsPitch() >> 1) - 640;
+        unsigned int u6 = (texels.mPitch >> 2) - 320;
+        unsigned short *pOutput = (unsigned short *)output;
+        for (int i = 0; i < 480; i++) {
+            for (int j = 0; j < 320; j++) {
+            }
+        }
+        pTexture->UnlockRect(0);
+    }
 }
 
 #pragma endregion
@@ -555,10 +600,12 @@ void *LiveCameraInput::StreamBufferData(BufferType type) const {
     if (type == kBufferPlayer) {
         i3 = 1;
     } else {
-        i3 = type == kBufferPlayerColor ? 1 : 0;
+        i3 = type == kBufferPlayerColor ? 0 : type;
     }
-    if (mStreams[type].mImageFrames[i3]) {
-        return mStreams[type].mImageFrames[i3]->pFrameTexture;
+    auto &stream = mStreams[i3];
+    const NUI_IMAGE_FRAME *frame = stream.mImageFrames[stream.mCurrentPong];
+    if (frame) {
+        return frame->pFrameTexture;
     } else {
         return nullptr;
     }

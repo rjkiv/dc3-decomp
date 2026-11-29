@@ -651,8 +651,8 @@ public:
         if (mData != da) {
             mData->Release();
             mData = da;
-            if (da)
-                da->AddRef();
+            if (mData)
+                mData->AddRef();
             else
                 mData = new DataArray(0);
         }
