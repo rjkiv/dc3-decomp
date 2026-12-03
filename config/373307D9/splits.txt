@@ -1459,7 +1459,7 @@ system/hamobj/HamProviderPrinter.cpp:
 	.rdata      start:0x822933CC end:0x8229341C rename:.rdata$r
 	.pdata      start:0x822C6D70 end:0x822C6E30
 	.text       start:0x824FA680 end:0x824FAF60
-	.data       start:0x82F0EAA4 end:0x82F0EB28
+	.data       start:0x82F0EAA4 end:0x82F0EAC8
 
 system/hamobj/Difficulty.cpp:
 	.rdata      start:0x82055348 end:0x82055420
@@ -1473,7 +1473,7 @@ system/hamobj/MoveDir.cpp:
 	.text       start:0x824FB668 end:0x825094D8
 	.text       start:0x82EDAEE8 end:0x82EDAF18 rename:.text$yc
 	.text       start:0x82EE1AE0 end:0x82EE1BA0 rename:.text$yd
-	.data       start:0x82F0EB28 end:0x82F0EDB8
+	.data       start:0x82F0EAC8 end:0x82F0EDB8
 	.data       start:0x82F618C0 end:0x82F61A34 rename:.bss
 
 system/hamobj/PhotoSpotlightPositioner.cpp:

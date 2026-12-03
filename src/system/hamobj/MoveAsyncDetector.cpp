@@ -17,9 +17,9 @@ MoveDetector::MoveDetector(
     MoveMirrored mirrored = move->Mirrored();
     const std::vector<MoveFrame> &moveFrames = mMove->GetMoveFrames();
     mDancerFrames.resize(moveFrames.size());
-    for (int i = 0; i < 2; i++) {
-        mLastDetectFracs[i] = 0;
-        mPlayerDetectFrames[i].resize(moveFrames.size());
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
+        mLastDetectFrac[i] = 0;
+        mDetectFrames[i].resize(moveFrames.size());
     }
     for (int mf = 0; mf < moveFrames.size(); mf++, dancer_frame++) {
         if (dancer_frame->mMoveFrameIdx != mf) {
@@ -33,11 +33,11 @@ MoveDetector::MoveDetector(
         cur.mMoveFrameIdx = mf;
         cur.mSkeleton = dancer_frame->mSkeleton;
         for (int i = 0; i < 2; i++) {
-            DetectFrame &curDetectFrame = mPlayerDetectFrames[i][mf];
+            DetectFrame &curDetectFrame = mDetectFrames[i][mf];
             curDetectFrame.Reset(fv, -1, &moveFrames[mf], &cur, mirrored);
         }
     }
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
         for (int j = 0; j < 4; j++) {
             maPrevBeatDetectFrac[i][j] = 0;
         }
@@ -49,19 +49,19 @@ MoveDetector::~MoveDetector() {}
 float MoveDetector::ActiveDetectFrac(int player, MoveDir *dir) {
     MILO_ASSERT(mActive, 0x42);
     MILO_ASSERT_RANGE(player, 0, 2, 0x43);
-    auto &frames = mPlayerDetectFrames[player];
+    auto &frames = mDetectFrames[player];
     return dir->DetectFrac(player, mMove, std::make_pair(frames.begin(), frames.end()));
 }
 
 float MoveDetector::LastDetectFrac(int player) const {
     MILO_ASSERT(mActive, 0x4D);
     MILO_ASSERT_RANGE(player, 0, 2, 0x4E);
-    return mLastDetectFracs[player];
+    return mLastDetectFrac[player];
 }
 
 std::vector<DetectFrame> &MoveDetector::PlayerDetectFrames(int player) {
     MILO_ASSERT_RANGE(player, 0, 2, 0x3C);
-    return mPlayerDetectFrames[player];
+    return mDetectFrames[player];
 }
 
 float MoveDetector::Last4BeatsDetectFrac(int player) const {
@@ -88,11 +88,22 @@ float MoveDetector::Last4BeatsDetectFrac(int player) const {
     }
 }
 
-void MoveDetector::Poll(int i1, int i2, MoveDir *moveDir) {
+void MoveDetector::SetActive(bool active) {
+    if (mActive != active) {
+        for (int i = 0; i < 2; i++) {
+            mLastDetectFrac[i] = 0;
+        }
+        mActiveBar = -1;
+        mActiveBeat = -1;
+        mActive = active;
+    }
+}
+
+void MoveDetector::Poll(int bar, int beat, MoveDir *moveDir) {
     if (mActive) {
-        if (i2 != mActiveBeat) {
+        if (beat != mActiveBeat) {
             if (mActiveBeat != -1) {
-                for (int i = 0; i < 2; i++) {
+                for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
                     float f12 = ActiveDetectFrac(i, moveDir);
                     if (maPrevBeatDetectFrac[i][3] < f12) {
                         f12 -= maPrevBeatDetectFrac[i][3];
@@ -103,32 +114,39 @@ void MoveDetector::Poll(int i1, int i2, MoveDir *moveDir) {
                     maPrevBeatDetectFrac[i][3] = f12;
                 }
             }
-            mActiveBeat = i2;
+            mActiveBeat = beat;
         }
-        if (i1 != mActiveBar) {
+        if (bar != mActiveBar) {
             if (mActiveBar != -1) {
                 for (int i = 0; i < 2; i++) {
-                    mLastDetectFracs[i] = ActiveDetectFrac(i, moveDir);
+                    mLastDetectFrac[i] = ActiveDetectFrac(i, moveDir);
                 }
             }
-            mActiveBar = i1;
-            float f11 = (float)i1 * 4.0f;
+            mActiveBar = bar;
+            float f11 = (float)bar * 4.0f;
             FOREACH (it, mDancerFrames) {
-                it->mMoveIdx = i1;
+                it->mMoveIdx = bar;
             }
-            int numFrames = mPlayerDetectFrames[0].size();
+            int numFrames = mDetectFrames[0].size();
             for (int i = 0; i < numFrames; i++) {
-                float f12 =
-                    BeatToSeconds(mPlayerDetectFrames[0][i].mMoveFrame->Beat() + f11);
+                float f12 = BeatToSeconds(mDetectFrames[0][i].mMoveFrame->Beat() + f11);
                 for (int j = 0; j < 2; j++) {
-                    mPlayerDetectFrames[j][i].SetSecondsAndReset(f12);
+                    mDetectFrames[j][i].SetSecondsAndReset(f12);
                 }
             }
         }
     }
 }
 
-MoveAsyncDetector::MoveAsyncDetector(MoveDir *md) : mDir(md) {
+void MoveDetector::ClearPrevBeatDetectFrac() {
+    for (int i = 0; i < MAX_NUM_PLAYERS; i++) {
+        for (int j = 0; j < 4; j++) {
+            maPrevBeatDetectFrac[i][j] = 0;
+        }
+    }
+}
+
+MoveAsyncDetector::MoveAsyncDetector(MoveDir *md) : mMoveDir(md) {
     if (!TheGameData->GetSong().Null()) {
         MILO_ASSERT(md, 0xE9);
         DancerSequence *perfSeq = md->PerformanceSequence(kDifficultyExpert);
@@ -153,7 +171,9 @@ MoveAsyncDetector::MoveAsyncDetector(MoveDir *md) : mDir(md) {
                             const DancerFrame *curFrame =
                                 it->mDancerSeq->GetDancerFrames().begin();
                             const FilterVersion *curFv = it->FilterVer();
-                            mDetectors.push_back(new MoveDetector(curFv, it, curFrame));
+                            mMoveDetectors.push_back(
+                                new MoveDetector(curFv, it, curFrame)
+                            );
                         } else {
                             MILO_NOTIFY("Could not find %s in expert keys", PathName(it));
                         }
@@ -164,46 +184,47 @@ MoveAsyncDetector::MoveAsyncDetector(MoveDir *md) : mDir(md) {
                             ;
                         if (frameIt != frames.end()) {
                             const FilterVersion *curFv = it->FilterVer();
-                            mDetectors.push_back(new MoveDetector(curFv, it, frameIt));
+                            mMoveDetectors.push_back(new MoveDetector(curFv, it, frameIt));
                         }
                     }
                 }
             }
-            std::sort(mDetectors.begin(), mDetectors.end(), MoveDetectorCmp());
+            std::sort(mMoveDetectors.begin(), mMoveDetectors.end(), MoveDetectorCmp());
         }
     }
 }
 
 MoveAsyncDetector::~MoveAsyncDetector() {
     mActiveDetectors.clear();
-    DeleteAll(mDetectors);
+    DeleteAll(mMoveDetectors);
 }
 
-void MoveAsyncDetector::EnqueueDetectFrames(int i1, int i2, float f3, int i4) {
+void MoveAsyncDetector::EnqueueDetectFrames(int bar, int beat, float seconds, int player) {
     FOREACH (it, mActiveDetectors) {
         MoveDetector *cur = *it;
-        cur->Poll(i1, i2, mDir);
-        auto &frames = cur->PlayerDetectFrames(i4);
-        mDir->EnqueueDetectFrames(f3, i4, frames, cur->GetFilterVersion());
+        cur->Poll(bar, beat, mMoveDir);
+        auto &frames = cur->PlayerDetectFrames(player);
+        mMoveDir->EnqueueDetectFrames(seconds, player, frames, cur->mMove->FilterVer());
     }
 }
 
 void MoveAsyncDetector::DisableAllDetectors() {
     mActiveDetectors.clear();
-    FOREACH (it, mDetectors) {
-        (*it)->Disable();
+    FOREACH (it, mMoveDetectors) {
+        (*it)->SetActive(false);
     }
 }
 
 MoveDetector *MoveAsyncDetector::FindDetector(const HamMove *move) {
-    auto range =
-        std::equal_range(mDetectors.begin(), mDetectors.end(), move, MoveDetectorCmp());
+    auto range = std::equal_range(
+        mMoveDetectors.begin(), mMoveDetectors.end(), move, MoveDetectorCmp()
+    );
     if (range.first == range.second) {
         if (move->mDancerSeq) {
             auto it = move->mDancerSeq->GetDancerFrames().begin();
             MoveDetector *md = new MoveDetector(move->FilterVer(), move, it);
-            mDetectors.push_back(md);
-            std::sort(mDetectors.begin(), mDetectors.end(), MoveDetectorCmp());
+            mMoveDetectors.push_back(md);
+            std::sort(mMoveDetectors.begin(), mMoveDetectors.end(), MoveDetectorCmp());
             return md;
         } else {
             return nullptr;
@@ -217,7 +238,7 @@ void MoveAsyncDetector::EnableDetector(HamMove *move) {
     if (move) {
         MoveDetector *md = FindDetector(move);
         if (md) {
-            md->Enable();
+            md->SetActive(true);
             mActiveDetectors.insert(md);
         } else {
             MILO_NOTIFY("Could not enable detector for %s", move->Name());
@@ -229,7 +250,7 @@ void MoveAsyncDetector::DisableDetector(HamMove *move) {
     if (move) {
         MoveDetector *md = FindDetector(move);
         if (md) {
-            md->Disable();
+            md->SetActive(false);
             mActiveDetectors.erase(md);
         } else {
             MILO_NOTIFY("Could not disable detector for %s", move->Name());
@@ -240,7 +261,7 @@ void MoveAsyncDetector::DisableDetector(HamMove *move) {
 void MoveAsyncDetector::ClearLoopedRatingFrac(const HamMove *move) {
     MoveDetector *md = FindDetector(move);
     if (md) {
-        md->ClearLoopedRatingFrac();
+        md->ClearPrevBeatDetectFrac();
     }
 }
 
@@ -251,15 +272,15 @@ float MoveAsyncDetector::MoveRatingFrac(
         MILO_ASSERT_RANGE(player, 0, 2, 0x144);
         MoveDetector *md = FindDetector(move);
         if (md) {
-            if (!md->Active()) {
+            if (!md->IsActive()) {
                 MILO_NOTIFY_ONCE(
                     "MoveRatingFrac for %s called, but it's disabled", move->Name()
                 );
             } else {
-                md->Poll(mDir->MoveIdx(), mDir->MoveBeat(), mDir);
-                if (rating == 0) {
-                    return md->ActiveDetectFrac(player, mDir);
-                } else if (rating == 2) {
+                md->Poll(mMoveDir->MoveIdx(), mMoveDir->MoveBeat(), mMoveDir);
+                if (rating == kActive) {
+                    return md->ActiveDetectFrac(player, mMoveDir);
+                } else if (rating == kLast4Beats) {
                     return md->Last4BeatsDetectFrac(player);
                 } else {
                     return md->LastDetectFrac(player);
