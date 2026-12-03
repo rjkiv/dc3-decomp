@@ -148,3 +148,15 @@ XMVECTOR __vsel(XMVECTOR vSrcA, XMVECTOR vSrcB, XMVECTOR vSelect);
 #ifdef __cplusplus
 }
 #endif
+
+// thanks, directx math:
+// https://learn.microsoft.com/en-us/windows/win32/api/directxmath/
+
+FORCEINLINE XMVECTOR XMVectorSet(float x, float y, float z, float w) {
+    XMVECTOR V;
+    V.x = x;
+    V.y = y;
+    V.z = z;
+    V.w = w;
+    return V;
+}

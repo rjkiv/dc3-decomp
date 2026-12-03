@@ -23,6 +23,43 @@
 #include <cstddef>
 #include <cstring>
 
+namespace {
+    struct JointMapping {
+        SkeletonJoint mOurJoint; // 0x0
+        NUI_SKELETON_POSITION_INDEX mNuiJoint; // 0x4
+    };
+
+    static JointMapping gJointMap[kNumJoints] = {
+        { kJointHipCenter,      NUI_SKELETON_POSITION_HIP_CENTER      },
+        { kJointSpine,          NUI_SKELETON_POSITION_SPINE           },
+        { kJointShoulderCenter, NUI_SKELETON_POSITION_SHOULDER_CENTER },
+        { kJointHead,           NUI_SKELETON_POSITION_HEAD            },
+        { kJointShoulderLeft,   NUI_SKELETON_POSITION_SHOULDER_LEFT   },
+        { kJointElbowLeft,      NUI_SKELETON_POSITION_ELBOW_LEFT      },
+        { kJointWristLeft,      NUI_SKELETON_POSITION_WRIST_LEFT      },
+        { kJointHandLeft,       NUI_SKELETON_POSITION_HAND_LEFT       },
+        { kJointShoulderRight,  NUI_SKELETON_POSITION_SHOULDER_RIGHT  },
+        { kJointElbowRight,     NUI_SKELETON_POSITION_ELBOW_RIGHT     },
+        { kJointWristRight,     NUI_SKELETON_POSITION_WRIST_RIGHT     },
+        { kJointHandRight,      NUI_SKELETON_POSITION_HAND_RIGHT      },
+        { kJointHipLeft,        NUI_SKELETON_POSITION_HIP_LEFT        },
+        { kJointKneeLeft,       NUI_SKELETON_POSITION_KNEE_LEFT       },
+        { kJointAnkleLeft,      NUI_SKELETON_POSITION_ANKLE_LEFT      },
+        { kJointHipRight,       NUI_SKELETON_POSITION_HIP_RIGHT       },
+        { kJointKneeRight,      NUI_SKELETON_POSITION_KNEE_RIGHT      },
+        { kJointAnkleRight,     NUI_SKELETON_POSITION_ANKLE_RIGHT     },
+        { kJointFootLeft,       NUI_SKELETON_POSITION_FOOT_LEFT       },
+        { kJointFootRight,      NUI_SKELETON_POSITION_FOOT_RIGHT      },
+    };
+}
+
+static SkeletonTracking gTrackingMap[3] = { kSkeletonNotTracked,
+                                            kSkeletonPositionOnly,
+                                            kSkeletonTracked };
+static JointConfidence gConfidenceMap[3] = { kConfidenceNotTracked,
+                                             kConfidenceInferred,
+                                             kConfidenceTracked };
+
 Vector3DESmoother SkeletonFrame::sUpVectorSmoother;
 
 #pragma region SkeletonFrame
@@ -46,6 +83,15 @@ void SkeletonFrame::Init() {
 void SkeletonFrame::Create(const NUI_SKELETON_FRAME &nui_frame, int elapsed_ms) {
     mFrameNumber = nui_frame.dwFrameNumber;
     mElapsedMs = elapsed_ms;
+    sUpVectorSmoother.Smooth(
+        Vector3(
+            nui_frame.vNormalToGravity.x,
+            nui_frame.vNormalToGravity.y,
+            nui_frame.vNormalToGravity.z
+        ),
+        mElapsedMs / 1000.0f,
+        false
+    );
     mUpVector = sUpVectorSmoother.Value();
     mFloorPlane.Set(
         nui_frame.vFloorClipPlane.x,
@@ -53,13 +99,12 @@ void SkeletonFrame::Create(const NUI_SKELETON_FRAME &nui_frame, int elapsed_ms) 
         nui_frame.vFloorClipPlane.z,
         nui_frame.vFloorClipPlane.w
     );
-    XMVECTOR vec;
-    vec.x = mUpVector.x;
-    vec.y = mUpVector.y;
-    vec.z = mUpVector.z;
-    vec.w = 0;
-    XMMATRIX mtx = NuiTransformMatrixLevel(vec);
+    XMMATRIX matLevel =
+        NuiTransformMatrixLevel(XMVectorSet(mUpVector.x, mUpVector.y, mUpVector.z, 0));
     // something with the mtx idk vmx is hard
+
+    // __vector4 corrected_position;
+    // __vector4 corrected [6] [20];
 }
 
 #pragma endregion

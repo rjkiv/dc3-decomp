@@ -51,6 +51,10 @@
 #include "xdk/xapilibi/xbase.h"
 #include "xdk/xapilibi/xbox.h"
 
+static const float kZClearValue = 0;
+static const float kGPUCyclesPerMs = 500000;
+static const float kGPUTimerSlop = 1.075f;
+
 void CreateBackBuffers(
     int,
     int,
@@ -475,7 +479,7 @@ void DxRnd::PerfCountersStart() {
     MILO_ASSERT(mGPUTimer != NULL, 0x24B);
     MILO_ASSERT(mPerfCounterStart != NULL, 0x24C);
     MILO_ASSERT(mPerfCounterEnd != NULL, 0x24D);
-    mGPUTimer->SetLastMs(mMsGPUBusy * 1.075f);
+    mGPUTimer->SetLastMs(mMsGPUBusy * kGPUTimerSlop);
     mD3DDevice->QueryPerfCounters(mPerfCounterStart, 1);
 }
 
@@ -520,6 +524,11 @@ void DxRnd::EndTiling(D3DBaseTexture *tex, int i2) {
 
 void DxRnd::SavePreBuffer() {
     Hmx::Color clearColor = mClearColor;
+    XMVECTOR clearVector;
+    clearVector.x = clearColor.red;
+    clearVector.y = clearColor.green;
+    clearVector.z = clearColor.blue;
+    clearVector.w = 0;
     mD3DDevice->Resolve(
         0x14, nullptr, mDepthFrontBuffer, nullptr, 0, 0, nullptr, 1, 0, nullptr
     );
@@ -530,8 +539,8 @@ void DxRnd::SavePreBuffer() {
         nullptr,
         0,
         0,
-        (XMVECTOR *)&clearColor,
-        0,
+        &clearVector,
+        kZClearValue,
         0,
         nullptr
     );
