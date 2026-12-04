@@ -953,6 +953,7 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
         if (curMove) {
             const FilterVersion *fv = curMove->FilterVer();
             SkeletonUpdateHandle handle = SkeletonUpdate::InstanceHandle();
+            auto errorNodes = fv->mNodes;
             int numNodes = fv->NumNodes();
             MILO_ASSERT(TheGestureMgr, 0x795);
             MILO_ASSERT(mDancerViz, 0x796);
@@ -980,9 +981,9 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
             );
 
             // draw each of the rating names - usually bad/ok/awesome/perfect
+            Symbol ratingState;
+            float threshold;
             for (int i = 0; i < kNumMoveRatings; i++) {
-                Symbol ratingState;
-                float threshold;
                 RatingStateThreshold(i, ratingState, threshold, curMove->RatingOverride());
                 float x = Interp(InterpOverlayX(0), 0.99f, threshold);
                 UtilDrawLine(
@@ -990,14 +991,15 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                 );
                 const char *str = strstr(ratingState.Str(), "_");
                 if (str) {
-                    TheRnd.DrawStringScreen(str + 1, Vector2(x, top_y), sTextColor, true);
+                    str++;
+                    TheRnd.DrawStringScreen(str, Vector2(x, top_y), sTextColor, true);
                 }
             }
 
             // draw the current measure, move name, possible mirror, and possible %
             // then draw the last poll timer right below it
-            float overlayY = sBarHeight + top_y;
             float overlayX = InterpOverlayX(0);
+            float overlayY = sBarHeight + top_y;
             float overlayDiff = 0.99f - overlayX;
             float frac = curMove->IsRest() ? 0 : DetectFrac(0, -1);
             const char *mirrorText = mirrored == kMoveMirrored ? "(mirror)" : gNullStr;
@@ -1011,22 +1013,23 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                 true
             );
             DrawOverlayBar(top_y, overlayX, 0.99f, sBgColor, sBarHeight);
+            float right_x = mLastDetectPollMs * 0.0625f;
             DrawOverlayBar(
                 top_y,
                 overlayX,
-                mLastDetectPollMs * 0.0625f * overlayDiff + overlayX,
+                right_x * overlayDiff + overlayX,
                 sSuccessColor,
                 sBarHeight
             );
             TheRnd.DrawStringScreen(
                 MakeString("timer: %.3fms\n", mLastDetectPollMs),
-                Vector2(overlayX, overlayY),
+                Vector2(overlayX, top_y),
                 sTextColor,
                 true
             );
 
+            float rectY = sBarHeight * 2 + top_y;
             float height = sBarHeight;
-            float rectY = sBarHeight * 2 + overlayY;
             if (fv->mType == kFilterVersionHam1) {
                 height *= (float)numNodes + 1;
             } else if (fv->mType == kFilterVersionHam2) {
@@ -1051,7 +1054,7 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
             if (fv->mType == kFilterVersionHam1) {
                 Vector2 v2(sOverlayLeftX, sBarHeight + rectY);
                 for (int n = 0; n < numNodes; n++) {
-                    ErrorNode *errorNode = fv->mNodes[n];
+                    ErrorNode *errorNode = errorNodes[n];
                     Vector2 v1 = TheRnd.DrawStringScreen(
                         errorNode->Name().Str(), v2, sTextColor, false
                     );
@@ -1064,19 +1067,21 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                     v2.y += sBarHeight;
                 };
             }
+
+            // draw the beat numbers of the current move
             for (int i = 0; i < 5; i++) {
-                float fI = i;
-                float x = InterpOverlayX(fI);
                 TheRnd.DrawStringScreen(
-                    MakeString("%i", i), Vector2(x, rectY), sLineColor, true
+                    MakeString("%i", i),
+                    Vector2(InterpOverlayX(i), rectY),
+                    sLineColor,
+                    true
                 );
-                DrawBeatLine(rectY, height, fI, sLineColor);
+                DrawBeatLine(rectY, height, i, sLineColor);
             }
 
             float beat = CurMoveBeat();
             int measure = MoveIdx() * 4;
-            float fMeasure = measure;
-            float f38 = beat - fMeasure;
+            float f38 = beat - (float)measure;
             float yRatio = TheRnd.YRatio() * sBarHeight * 0.5f;
             MoveFrame *closestMoveFrame = ClosestMoveFrame();
             auto &moveFrames = curMove->GetMoveFrames();
@@ -1114,18 +1119,19 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                     float f35 = sBarHeight + rectY;
                     float beatX = InterpOverlayX(mf->Beat());
                     float f45 = beatX - yRatio;
-                    float f46 = beatX + yRatio;
                     for (int n = 0; n < numNodes; n++) {
-                        Hmx::Rect r49e0(f45, f35, f46 - f45, f35 + sBarHeight - f35);
+                        Hmx::Rect r49e0(
+                            f45, f35, (beatX + yRatio) - f45, f35 + sBarHeight - f35
+                        );
                         const Ham1NodeWeight &wt =
                             mf->NodeWeightHam1(n, moveMode, mirrored);
                         if (wt.mHasError) {
                             float green = 1 - it->BestNodeError(n).x;
-                            Hmx::Color c4a30(green * -1 + 1, green, green * 0, 1);
+                            Hmx::Color c4a30(green * -1 + 1, green, green * 0, 0.5f);
                             TheRnd.DrawRectScreen(r49e0, c4a30, nullptr, nullptr, nullptr);
                         }
+                        f35 += sBarHeight;
                     }
-                    f35 += sBarHeight;
                 }
             }
 
@@ -1137,58 +1143,94 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                 if (curMove->mDancerSeq) {
                     float f41 = f38 / 4;
                     auto &dancerFrames = curMove->mDancerSeq->GetDancerFrames();
-                    int skelIdx = Round((float)dancerFrames.size() * f41);
+                    int skelIdx = Round((float)(dancerFrames.size() - 1) * f41);
                     skelPtr = &dancerFrames[skelIdx].mSkeleton;
                 }
             } else {
-                float secs = BeatToSeconds(fMeasure - sPrevMoveBeat);
+                float secs = BeatToSeconds((float)(measure)-sPrevMoveBeat);
                 float nextSecs = BeatToSeconds((float)(measure + 4) + sNextMoveBeat);
+                const auto &detectFrames = mMovePlayerData[0].mDetectFrames;
                 auto it = std::lower_bound(
-                    mMovePlayerData[0].mDetectFrames.begin(),
-                    mMovePlayerData[0].mDetectFrames.end(),
-                    secs,
-                    DetectFrameSecondsCmp()
+                    detectFrames.begin(), detectFrames.end(), secs, DetectFrameSecondsCmp()
                 );
                 float f48 = height + rectY;
-                for (; it != mMovePlayerData[0].mDetectFrames.end(); ++it) {
-                    // stuff and things
+                for (; it != detectFrames.end() && it->mSeconds < nextSecs; ++it) {
+                    Hmx::Color time_error_color;
+                    if (it >= range.first && it < range.second) {
+                        time_error_color.Set(1, 1, 1);
+                        if (it->mMoveFrame == closestMoveFrame) {
+                            mVizDetectFrame = it;
+                            skelPtr = &it->mDancerFrame->mSkeleton;
+                        }
+                    } else {
+                        time_error_color.Set(0.6f, 0.6f, 0.6f);
+                    }
+                    const Ham2FrameWeight &ham2Weight =
+                        it->mMoveFrame->FrameWeight(mirrored);
+                    if (ham2Weight.mWeight != 0) {
+                        Vector2 v48(InterpOverlayX(-sPrevMoveBeat), f48);
+                        for (float fIt = secs; fIt < nextSecs; fIt += (1.0f / 30.0f)) {
+                            float err = ScaleDistToError(
+                                fv->mTimeErrorOp, fabsf(fIt - it->mSeconds)
+                            );
+                            float curBeat = SecondsToBeat(fIt);
+                            float x = InterpOverlayX(curBeat - (float)measure);
+                            if (err < 1) {
+                                float y = err * height + rectY;
+                                UtilDrawLine(v48, Vector2(x, y), time_error_color);
+                                v48.y = y;
+                            } else if (v48.y < f48) {
+                                UtilDrawLine(v48, Vector2(x, f48), time_error_color);
+                                v48.y = f48;
+                            }
+                            v48.x = x;
+                        }
+                    }
+
+                    float curBeat = SecondsToBeat(it->mSeconds);
+                    const DancerSkeleton *curSkel = &it->mDancerFrame->mSkeleton;
+                    float xBeat = InterpOverlayX(curBeat - (float)measure);
+                    if (curSkel->ElapsedMs() != -1) {
+                        TheRnd.DrawStringScreen(
+                            MakeString("%i", curSkel->ElapsedMs()),
+                            Vector2(xBeat, f48),
+                            sTextColor,
+                            true
+                        );
+                    }
                 }
             }
 
             Hmx::Color yellow(1, 1, 0);
-            DrawBeatLine(overlayDiff, height, f38, sTextColor);
+            DrawBeatLine(rectY, height, f38, yellow);
             TheRnd.DrawStringScreen(
-                MakeString("%.2f", f38),
-                Vector2(
-                    (sOverlayRightX - sOverlayLeftX) * (overlayDiff + sPrevMoveBeat)
-                            / (sNextMoveBeat + sPrevMoveBeat + 4)
-                        + sOverlayLeftX,
-                    overlayDiff
-                ),
-                yellow,
-                true
+                MakeString("%.2f", f38), Vector2(InterpOverlayX(f38), rectY), yellow, true
             );
-            float latencyBeat = SecondsToBeat(BeatToSeconds(beat) - sLatencySeconds);
             DrawBeatLine(
-                overlayDiff, height, latencyBeat - fMeasure, Hmx::Color(0, 0.5f, 0)
+                rectY,
+                height,
+                SecondsToBeat(BeatToSeconds(beat) - sLatencySeconds) - (float)measure,
+                Hmx::Color(0, 0.5f, 0)
             );
 
-            height = height + sBarHeight + overlayDiff;
+            top_y = height + sBarHeight + rectY;
             if (fv->mType == kFilterVersionHam2) {
-                height = height + sBarHeight;
+                top_y += sBarHeight;
             }
-            float f39 = Max(0.2f, 1.0f - height);
-            Hmx::Rect r4b50(sOverlayLeftX, height, TheRnd.YRatio() * f39, f39);
-            TheRnd.DrawRectScreen(r4b50, sBgColor, nullptr, nullptr, nullptr);
 
-            Vector2 mfVec(sOverlayLeftX, height);
+            float vizH = Max(0.2f, 1.0f - top_y);
+            float vizW = TheRnd.YRatio() * vizH;
+            Hmx::Rect vizRect(sOverlayLeftX, top_y, vizW, vizH);
+            TheRnd.DrawRectScreen(vizRect, sBgColor, nullptr, nullptr, nullptr);
+
+            Vector2 mfVec(sOverlayLeftX, top_y);
 
             if (closestMoveFrame) {
                 TheRnd.DrawStringScreen(
                     MakeString("%.2f", closestMoveFrame->Beat()), mfVec, sTextColor, true
                 );
                 mDancerViz->SetUsePhysicalCam(true);
-                mDancerViz->SetPhysicalCamScreenRect(r4b50);
+                mDancerViz->SetPhysicalCamScreenRect(vizRect);
                 if (skelPtr) {
                     StubCameraInput input;
                     input.PollTracking();
@@ -1200,27 +1242,45 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                 }
             } else {
                 int numDFs = mCurDetectFrames.size();
-                TheRnd.DrawStringScreen(
+                mfVec = TheRnd.DrawStringScreen(
                     MakeString("asyc: %d", numDFs), mfVec, sTextColor, true
                 );
                 if (numDFs != 0) {
                     mDancerViz->SetUsePhysicalCam(true);
-                    int ceiled = ceilf(sqrtf((float)numDFs));
-                    // more stuff and more things
-                    FOREACH (it, mCurDetectFrames) {
+                    int ceiled = ceilf(std::sqrt((float)numDFs));
+                    float w = vizW / (float)ceiled;
+                    float h = vizH / (float)ceiled;
+                    int i = 0;
+                    for (auto it = mCurDetectFrames.begin(); it != mCurDetectFrames.end();
+                         ++it, ++i) {
+                        DetectFrame *cur = *it;
+                        int x = i % ceiled;
+                        int y = i / ceiled;
+                        mDancerViz->SetPhysicalCamScreenRect(
+                            Hmx::Rect(
+                                (float)x * w + vizRect.x, (float)y * h + vizRect.y, w, h
+                            )
+                        );
+                        StubCameraInput input;
+                        input.PollTracking();
+                        const DancerSkeleton *curSkel = &cur->mDancerFrame->mSkeleton;
+                        std::vector<SkeletonCallback *> callbacks;
+                        callbacks.push_back(this);
+                        mDrawDancerSkeleton = curSkel;
+                        mDancerViz->Visualize(input, *curSkel, &callbacks, false);
                     }
                 }
             }
 
             std::vector<SkeletonCallback *> callbacks;
             callbacks.push_back(this);
-            Hmx::Rect r2 = r4b50;
-            r2.x += r4b50.w + 0.01f;
+            Hmx::Rect r2 = vizRect;
+            r2.x += vizRect.w + 0.01f;
             TheRnd.DrawRectScreen(r2, sBgColor, nullptr, nullptr, nullptr);
             mDancerViz->SetUsePhysicalCam(true);
             mDancerViz->SetPhysicalCamScreenRect(r2);
             mDancerViz->Visualize(
-                *handle.GetCameraInput(), *mDrawDancerSkeleton, &callbacks, false
+                *handle.GetCameraInput(), mVizSkeleton, &callbacks, false
             );
             const Vector2 &vret = TheRnd.DrawStringScreen(
                 MakeString("latency offset: %s", mDebugLatencyOffset ? "ON" : "OFF"),
@@ -1234,7 +1294,7 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                 sTextColor,
                 true
             );
-            return height + f39;
+            top_y += vizH;
         }
     }
     return top_y;
