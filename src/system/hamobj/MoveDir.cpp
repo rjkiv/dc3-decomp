@@ -142,18 +142,17 @@ namespace {
         return sBarHeight + top_y;
     }
 
-    void DrawBeatLine(float top_y, float height, float beat, const Hmx::Color &color) {
-        Vector2 v20;
-        v20.x = Interp(
+    float InterpOverlayX(float beat) {
+        return Interp(
             sOverlayLeftX,
             sOverlayRightX,
             (sPrevMoveBeat + beat) / (sNextMoveBeat + sPrevMoveBeat + 4)
         );
-        v20.y = top_y + height;
-        Vector2 v18;
-        v18.x = v20.x;
-        v18.y = top_y;
-        UtilDrawLine(v18, v20, color);
+    }
+
+    void DrawBeatLine(float top_y, float height, float beat, const Hmx::Color &color) {
+        float x = InterpOverlayX(beat);
+        UtilDrawLine(Vector2(x, top_y), Vector2(x, top_y + height), color);
     }
 
     float DrawPlayClip(float top_y, SkeletonClip *clip, int bar) {
@@ -961,6 +960,7 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
             MoveMode moveMode = CurrentMoveMode();
             MoveMirrored mirrored =
                 curMove->Mirrored() != false ? kMoveMirrored : kMoveNotMirrored;
+
             if (sBarHeight == 0) {
                 Vector2 v = TheRnd.DrawStringScreen(
                     "W", Vector2(sOverlayLeftX, top_y), sTextColor, false
@@ -971,6 +971,7 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                 top_y = DrawPlayClip(top_y, mSongPlayClip, MoveIdx());
             }
 
+            // draw the filter name - will either be ham1 or ham2
             TheRnd.DrawStringScreen(
                 MakeString("%s", fv->mName),
                 Vector2(sOverlayLeftX - 0.05f, top_y),
@@ -978,87 +979,77 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                 true
             );
 
-            for (int i = 0; i < 4; i++) {
+            // draw each of the rating names - usually bad/ok/awesome/perfect
+            for (int i = 0; i < kNumMoveRatings; i++) {
                 Symbol ratingState;
                 float threshold;
                 RatingStateThreshold(i, ratingState, threshold, curMove->RatingOverride());
-                Vector2 v88, v98;
-                v88.y = top_y;
-                v98.y = sBarHeight + top_y;
-                float f33 =
-                    (sOverlayRightX - sOverlayLeftX) / (sNextMoveBeat + sPrevMoveBeat + 4)
-                    + sOverlayLeftX;
-                v98.x = (0.99f - f33) * (threshold + f33);
-                v88.x = v98.x;
-                UtilDrawLine(v88, v98, sLineColor);
+                float x = Interp(InterpOverlayX(0), 0.99f, threshold);
+                UtilDrawLine(
+                    Vector2(x, top_y), Vector2(x, top_y + sBarHeight), sLineColor
+                );
                 const char *str = strstr(ratingState.Str(), "_");
                 if (str) {
-                    TheRnd.DrawStringScreen(
-                        str + 1, Vector2(v98.x, top_y), sTextColor, true
-                    );
+                    TheRnd.DrawStringScreen(str + 1, Vector2(x, top_y), sTextColor, true);
                 }
             }
 
-            float f44 = sBarHeight + top_y;
-            float f49 =
-                (sOverlayRightX - sOverlayLeftX) / (sNextMoveBeat + sPrevMoveBeat + 4)
-                + sOverlayLeftX;
-            float f33 = 0.99f - f49;
-            float f34 = curMove->IsRest() ? 0 : DetectFrac(0, -1);
+            // draw the current measure, move name, possible mirror, and possible %
+            // then draw the last poll timer right below it
+            float overlayY = sBarHeight + top_y;
+            float overlayX = InterpOverlayX(0);
+            float overlayDiff = 0.99f - overlayX;
+            float frac = curMove->IsRest() ? 0 : DetectFrac(0, -1);
             const char *mirrorText = mirrored == kMoveMirrored ? "(mirror)" : gNullStr;
-            f44 = DrawDetectedBar(
-                f44,
+            top_y = DrawDetectedBar(
+                overlayY,
                 MakeString("%i %s %s", MoveIdx(), curMove->Name(), mirrorText),
-                f34,
-                f49,
+                frac,
+                overlayX,
                 0.99f,
                 false,
                 true
             );
-            DrawOverlayBar(f44, f49, 0.99f, sBgColor, sBarHeight);
+            DrawOverlayBar(top_y, overlayX, 0.99f, sBgColor, sBarHeight);
             DrawOverlayBar(
-                f44,
-                f49,
-                mLastDetectPollMs * 0.0625f * f33 + f49,
+                top_y,
+                overlayX,
+                mLastDetectPollMs * 0.0625f * overlayDiff + overlayX,
                 sSuccessColor,
                 sBarHeight
             );
             TheRnd.DrawStringScreen(
                 MakeString("timer: %.3fms\n", mLastDetectPollMs),
-                Vector2(f49, f44),
+                Vector2(overlayX, overlayY),
                 sTextColor,
                 true
             );
 
-            f34 = sBarHeight;
+            float height = sBarHeight;
+            float rectY = sBarHeight * 2 + overlayY;
             if (fv->mType == kFilterVersionHam1) {
-                f34 *= (float)numNodes + 1;
+                height *= (float)numNodes + 1;
             } else if (fv->mType == kFilterVersionHam2) {
-                f34 *= 2;
+                height *= 2;
             }
-            Hmx::Rect r4a20(
-                0,
-                sBarHeight * 2 + f44,
-                (sOverlayRightX - sOverlayLeftX)
-                        * (0 / (sNextMoveBeat + sPrevMoveBeat + 4))
-                    + sOverlayLeftX,
-                f34
-            );
-            f33 = r4a20.y;
+            float rectW = InterpOverlayX(-sPrevMoveBeat);
             TheRnd.DrawRectScreen(
-                r4a20, Hmx::Color(0.3f, 0.3f, 0.3f, 0.9f), nullptr, nullptr, nullptr
+                Hmx::Rect(0, rectY, rectW, height),
+                Hmx::Color(0.3f, 0.3f, 0.3f, 0.9f),
+                nullptr,
+                nullptr,
+                nullptr
             );
-            Hmx::Rect r49c0;
-            r49c0.x = r4a20.w;
-            r49c0.y = r4a20.y;
-            r49c0.h = r4a20.h;
-            float f50 = sNextMoveBeat + sPrevMoveBeat + 4;
-            r49c0.w =
-                (sOverlayRightX - sOverlayLeftX) * (f50 / f50) + sOverlayLeftX - f44;
-            TheRnd.DrawRectScreen(r49c0, sBgColor, nullptr, nullptr, nullptr);
+            TheRnd.DrawRectScreen(
+                Hmx::Rect(rectW, rectY, InterpOverlayX(sNextMoveBeat + 4), height),
+                sBgColor,
+                nullptr,
+                nullptr,
+                nullptr
+            );
 
             if (fv->mType == kFilterVersionHam1) {
-                Vector2 v2(sOverlayLeftX, sBarHeight + f33);
+                Vector2 v2(sOverlayLeftX, sBarHeight + rectY);
                 for (int n = 0; n < numNodes; n++) {
                     ErrorNode *errorNode = fv->mNodes[n];
                     Vector2 v1 = TheRnd.DrawStringScreen(
@@ -1073,16 +1064,13 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                     v2.y += sBarHeight;
                 };
             }
-
             for (int i = 0; i < 5; i++) {
                 float fI = i;
-                float x = (sOverlayRightX - sOverlayLeftX) * (fI + sPrevMoveBeat)
-                        / (sNextMoveBeat + sPrevMoveBeat + 4)
-                    + sOverlayLeftX;
+                float x = InterpOverlayX(fI);
                 TheRnd.DrawStringScreen(
-                    MakeString("%i", i), Vector2(x, f33), sLineColor, true
+                    MakeString("%i", i), Vector2(x, rectY), sLineColor, true
                 );
-                DrawBeatLine(f33, f34, fI, sLineColor);
+                DrawBeatLine(rectY, height, fI, sLineColor);
             }
 
             float beat = CurMoveBeat();
@@ -1093,46 +1081,42 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
             MoveFrame *closestMoveFrame = ClosestMoveFrame();
             auto &moveFrames = curMove->GetMoveFrames();
             for (int i = 0; i < moveFrames.size(); i++) {
-                MoveFrame &cur = moveFrames[i];
+                const MoveFrame &cur = moveFrames[i];
                 const Ham2FrameWeight &wt = cur.FrameWeight(mirrored);
                 if (wt.mWeight != 0) {
-                    float x = (sOverlayRightX - sOverlayLeftX)
-                            * (wt.mWeight + sPrevMoveBeat)
-                            / (sNextMoveBeat + sPrevMoveBeat + 4)
-                        + sOverlayLeftX;
+                    float x = InterpOverlayX(cur.Beat());
                     bool isClosest = &cur == closestMoveFrame;
                     Hmx::Color c49b0 = isClosest ? Hmx::Color(0.8f, 0.8f, 0.8f)
                                                  : Hmx::Color(0.8f, 0.8f, 0);
-                    DrawBeatLine(f33, f34, wt.mWeight, c49b0);
+                    DrawBeatLine(rectY, height, cur.Beat(), c49b0);
                     TheRnd.DrawStringScreen(
-                        MakeString("%.2f", wt.mWeight),
-                        Vector2(x, f33 - sBarHeight),
+                        MakeString("%.2f", cur.Beat()),
+                        Vector2(x, rectY - sBarHeight),
                         c49b0,
                         true
                     );
                     if (fv->mType == kFilterVersionHam1) {
-                        Vector2 v4b00(x - yRatio, sBarHeight + f33);
+                        Vector2 v4b00(x - yRatio, sBarHeight + rectY);
                         for (int n = 0; n < numNodes; n++) {
-                            Vector2 v4ad0(x, v4b00.y + sBarHeight);
+                            Vector2 v4ad0(x + yRatio, v4b00.y + sBarHeight);
                             UtilDrawRect2D(v4b00, v4ad0, c49b0);
                             v4b00.y += sBarHeight;
                         }
                     }
                 }
             }
+
             std::pair<DetectFrame *, DetectFrame *> range;
             DetectRange(mMovePlayerData[0].mDetectFrames, range, MoveIdx(), MoveIdx());
             if (fv->mType == kFilterVersionHam1) {
                 for (DetectFrame *it = range.first; it != range.second; ++it) {
                     const MoveFrame *mf = it->mMoveFrame;
-                    float f35 = sBarHeight + f33;
-                    float f36 = (sOverlayRightX - sOverlayLeftX)
-                            * (mf->Beat() + sPrevMoveBeat)
-                            / (sNextMoveBeat + sPrevMoveBeat + 4)
-                        + sOverlayLeftX;
-                    float f45 = f36 - f44;
+                    float f35 = sBarHeight + rectY;
+                    float beatX = InterpOverlayX(mf->Beat());
+                    float f45 = beatX - yRatio;
+                    float f46 = beatX + yRatio;
                     for (int n = 0; n < numNodes; n++) {
-                        Hmx::Rect r49e0(f45, f35, f36, f35 + sBarHeight - f35);
+                        Hmx::Rect r49e0(f45, f35, f46 - f45, f35 + sBarHeight - f35);
                         const Ham1NodeWeight &wt =
                             mf->NodeWeightHam1(n, moveMode, mirrored);
                         if (wt.mHasError) {
@@ -1144,6 +1128,7 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                     f35 += sBarHeight;
                 }
             }
+
             static Symbol merge_moves("merge_moves");
             int mergeMovesProp = TheHamProvider->Property(merge_moves)->Int();
             const DancerSkeleton *skelPtr = nullptr;
@@ -1164,36 +1149,39 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                     secs,
                     DetectFrameSecondsCmp()
                 );
-                float f48 = f34 + f33;
+                float f48 = height + rectY;
                 for (; it != mMovePlayerData[0].mDetectFrames.end(); ++it) {
                     // stuff and things
                 }
             }
+
             Hmx::Color yellow(1, 1, 0);
-            DrawBeatLine(f33, f34, f38, sTextColor);
+            DrawBeatLine(overlayDiff, height, f38, sTextColor);
             TheRnd.DrawStringScreen(
                 MakeString("%.2f", f38),
                 Vector2(
-                    (sOverlayRightX - sOverlayLeftX) * (f33 + sPrevMoveBeat)
+                    (sOverlayRightX - sOverlayLeftX) * (overlayDiff + sPrevMoveBeat)
                             / (sNextMoveBeat + sPrevMoveBeat + 4)
                         + sOverlayLeftX,
-                    f33
+                    overlayDiff
                 ),
                 yellow,
                 true
             );
             float latencyBeat = SecondsToBeat(BeatToSeconds(beat) - sLatencySeconds);
-            DrawBeatLine(f33, f34, latencyBeat - fMeasure, Hmx::Color(0, 0.5f, 0));
+            DrawBeatLine(
+                overlayDiff, height, latencyBeat - fMeasure, Hmx::Color(0, 0.5f, 0)
+            );
 
-            f34 = f34 + sBarHeight + f33;
+            height = height + sBarHeight + overlayDiff;
             if (fv->mType == kFilterVersionHam2) {
-                f34 = f34 + sBarHeight;
+                height = height + sBarHeight;
             }
-            float f39 = Max(0.2f, 1.0f - f34);
-            Hmx::Rect r4b50(sOverlayLeftX, f34, TheRnd.YRatio() * f39, f39);
+            float f39 = Max(0.2f, 1.0f - height);
+            Hmx::Rect r4b50(sOverlayLeftX, height, TheRnd.YRatio() * f39, f39);
             TheRnd.DrawRectScreen(r4b50, sBgColor, nullptr, nullptr, nullptr);
 
-            Vector2 mfVec(sOverlayLeftX, f34);
+            Vector2 mfVec(sOverlayLeftX, height);
 
             if (closestMoveFrame) {
                 TheRnd.DrawStringScreen(
@@ -1246,7 +1234,7 @@ float MoveDir::UpdateOverlay(RndOverlay *overlay, float top_y) {
                 sTextColor,
                 true
             );
-            return f34 + f39;
+            return height + f39;
         }
     }
     return top_y;
