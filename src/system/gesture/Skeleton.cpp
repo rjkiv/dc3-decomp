@@ -123,12 +123,25 @@ void SkeletonFrame::Create(const NUI_SKELETON_FRAME &nui_frame, int elapsed_ms) 
             for (int j = 0; j < kNumJoints; j++) {
                 SkeletonJoint ours = gJointMap[j].mOurJoint;
                 NUI_SKELETON_POSITION_INDEX nui = gJointMap[j].mNuiJoint;
-                skeletonData.mRawJointPositions[ours].x =
-                    nuiSkeletonData.SkeletonPositions[nui].x;
-                skeletonData.mRawJointPositions[ours].y =
-                    nuiSkeletonData.SkeletonPositions[nui].y;
-                skeletonData.mRawJointPositions[ours].z =
-                    nuiSkeletonData.SkeletonPositions[nui].z;
+
+                skeletonData.mRawJointPositions[ours].Set(
+                    nuiSkeletonData.SkeletonPositions[nui].x,
+                    nuiSkeletonData.SkeletonPositions[nui].y,
+                    nuiSkeletonData.SkeletonPositions[nui].z
+                );
+
+                // skeletonData.mRawJointPositions[ours].x =
+                //     nuiSkeletonData.SkeletonPositions[nui].x;
+                // skeletonData.mRawJointPositions[ours].y =
+                //     nuiSkeletonData.SkeletonPositions[nui].y;
+                // skeletonData.mRawJointPositions[ours].z =
+                //     nuiSkeletonData.SkeletonPositions[nui].z;
+
+                // skeletonData.mJointPositions[ours].Set(
+                //     corrected[i][nui].x,
+                //     corrected[i][nui].y,
+                //     corrected[i][nui].z
+                // );
                 skeletonData.mJointPositions[ours].x = corrected[i][nui].x;
                 skeletonData.mJointPositions[ours].y = corrected[i][nui].y;
                 skeletonData.mJointPositions[ours].z = corrected[i][nui].z;
@@ -140,9 +153,14 @@ void SkeletonFrame::Create(const NUI_SKELETON_FRAME &nui_frame, int elapsed_ms) 
         skeletonData.mEnrollmentIndex = nuiSkeletonData.dwEnrollmentIndex;
         XMVECTOR corrected_position =
             XMVector3Transform(nuiSkeletonData.Position, matLevel);
-        skeletonData.mCenter.x = corrected_position.x;
-        skeletonData.mCenter.y = corrected_position.y;
-        skeletonData.mCenter.z = corrected_position.z;
+
+        skeletonData.mCenter.Set(
+            corrected_position.x, corrected_position.y, corrected_position.z
+        );
+
+        // skeletonData.mCenter.x = corrected_position.x;
+        // skeletonData.mCenter.y = corrected_position.y;
+        // skeletonData.mCenter.z = corrected_position.z;
     }
 }
 
