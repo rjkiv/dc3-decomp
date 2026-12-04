@@ -151,6 +151,7 @@ XMVECTOR __vsel(XMVECTOR vSrcA, XMVECTOR vSrcB, XMVECTOR vSelect);
 
 // thanks, directx math:
 // https://learn.microsoft.com/en-us/windows/win32/api/directxmath/
+// https://github.com/Microsoft/DirectXMath/blob/main/Inc/DirectXMathVector.inl
 
 FORCEINLINE XMVECTOR XMVectorSet(float x, float y, float z, float w) {
     XMVECTOR V;
@@ -159,4 +160,17 @@ FORCEINLINE XMVECTOR XMVectorSet(float x, float y, float z, float w) {
     V.z = z;
     V.w = w;
     return V;
+}
+
+FORCEINLINE
+XMVECTOR XMVector3Transform(XMVECTOR V, const XMMATRIX &M) {
+    XMVECTOR Z = __vspltw(V, 2);
+    XMVECTOR Y = __vspltw(V, 1);
+    XMVECTOR X = __vspltw(V, 0);
+
+    XMVECTOR Result = __vmaddfp(Z, M.r[2], M.r[3]);
+    Result = __vmaddfp(Y, M.r[1], Result);
+    Result = __vmaddfp(X, M.r[0], Result);
+
+    return Result;
 }

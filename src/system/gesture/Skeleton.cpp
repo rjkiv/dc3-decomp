@@ -5,6 +5,7 @@
 #include "gesture/BaseSkeleton.h"
 #include "gesture/SkeletonHistory.h"
 #include "gesture/JointUtl.h"
+#include "hamobj/Ham.h"
 #include "math/DoubleExponentialSmoother.h"
 #include "math/Mtx.h"
 #include "math/Vec.h"
@@ -101,10 +102,48 @@ void SkeletonFrame::Create(const NUI_SKELETON_FRAME &nui_frame, int elapsed_ms) 
     );
     XMMATRIX matLevel =
         NuiTransformMatrixLevel(XMVectorSet(mUpVector.x, mUpVector.y, mUpVector.z, 0));
-    // something with the mtx idk vmx is hard
 
-    // __vector4 corrected_position;
-    // __vector4 corrected [6] [20];
+    XMVECTOR corrected[NUM_SKELETONS][kNumJoints];
+    for (unsigned int i = 0; i < NUM_SKELETONS; i++) {
+        if (nui_frame.SkeletonData[i].eTrackingState == NUI_SKELETON_TRACKED) {
+            for (int j = 0; j < kNumJoints; j++) {
+                corrected[i][j] = XMVector3Transform(
+                    nui_frame.SkeletonData[i].SkeletonPositions[j], matLevel
+                );
+            }
+        }
+    }
+
+    for (int i = 0; i < NUM_SKELETONS; i++) {
+        SkeletonData &skeletonData = mSkeletonDatas[i];
+        const NUI_SKELETON_DATA &nuiSkeletonData = nui_frame.SkeletonData[i];
+        skeletonData.mTracking = gTrackingMap[nuiSkeletonData.eTrackingState];
+        if (skeletonData.mTracking == kSkeletonTracked) {
+            skeletonData.mQualityFlags = nuiSkeletonData.dwQualityFlags;
+            for (int j = 0; j < kNumJoints; j++) {
+                SkeletonJoint ours = gJointMap[j].mOurJoint;
+                NUI_SKELETON_POSITION_INDEX nui = gJointMap[j].mNuiJoint;
+                skeletonData.mRawJointPositions[ours].x =
+                    nuiSkeletonData.SkeletonPositions[nui].x;
+                skeletonData.mRawJointPositions[ours].y =
+                    nuiSkeletonData.SkeletonPositions[nui].y;
+                skeletonData.mRawJointPositions[ours].z =
+                    nuiSkeletonData.SkeletonPositions[nui].z;
+                skeletonData.mJointPositions[ours].x = corrected[i][nui].x;
+                skeletonData.mJointPositions[ours].y = corrected[i][nui].y;
+                skeletonData.mJointPositions[ours].z = corrected[i][nui].z;
+                skeletonData.mJointConfidences[ours] =
+                    gConfidenceMap[nuiSkeletonData.eSkeletonPositionTrackingState[nui]];
+            }
+        }
+        skeletonData.mTrackingID = nuiSkeletonData.dwTrackingID;
+        skeletonData.mEnrollmentIndex = nuiSkeletonData.dwEnrollmentIndex;
+        XMVECTOR corrected_position =
+            XMVector3Transform(nuiSkeletonData.Position, matLevel);
+        skeletonData.mCenter.x = corrected_position.x;
+        skeletonData.mCenter.y = corrected_position.y;
+        skeletonData.mCenter.z = corrected_position.z;
+    }
 }
 
 #pragma endregion
