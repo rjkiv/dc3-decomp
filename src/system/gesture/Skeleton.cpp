@@ -424,7 +424,7 @@ int Skeleton::IdentityCallback(void *pvContext, NUI_IDENTITY_MESSAGE *pMessage) 
 }
 
 void Skeleton::Poll(int skel_idx, SkeletonFrame const &skeletonFrame) {
-    MILO_ASSERT_RANGE(skel_idx, 0, 6, 0x1f8);
+    MILO_ASSERT_RANGE(skel_idx, 0, NUM_SKELETONS, 0x1f8);
     if (mSkeletonIndex != skel_idx && TheGestureMgr) {
         IdentityInfo *identityInfo = TheGestureMgr->GetIdentityInfo(skel_idx);
         MILO_ASSERT(identityInfo, 0x1fc);
@@ -438,59 +438,62 @@ void Skeleton::Poll(int skel_idx, SkeletonFrame const &skeletonFrame) {
     mTrackingID = data.mTrackingID;
     mCenter = data.mCenter;
     mTracking = data.mTracking;
-    if (mTracking != kSkeletonNotTracked) {
-        if (mTracking == kSkeletonTracked) {
-            mQualityFlags = data.mQualityFlags;
-            if (TheGestureMgr) {
-                IdentityInfo *identityInfo = TheGestureMgr->GetIdentityInfo(skel_idx);
-                MILO_ASSERT(identityInfo, 0x211);
-                if (identityInfo->mEnrollmentIndex != data.mEnrollmentIndex) {
-                    identityInfo->mEnrollmentIndex = data.mEnrollmentIndex;
-                    identityInfo->mEnrollmentUpdated = true;
-                }
+    switch (mTracking) {
+    case kSkeletonNotTracked:
+        Init();
+        break;
+    case kSkeletonTracked: {
+        mQualityFlags = data.mQualityFlags;
+        if (TheGestureMgr) {
+            IdentityInfo *identityInfo = TheGestureMgr->GetIdentityInfo(skel_idx);
+            MILO_ASSERT(identityInfo, 0x211);
+            if (identityInfo->mEnrollmentIndex != data.mEnrollmentIndex) {
+                identityInfo->mEnrollmentIndex = data.mEnrollmentIndex;
+                identityInfo->mEnrollmentUpdated = true;
             }
-
-            for (int i = 1; i < 6; i++) {
-                BaseSkeleton::MakeCameraToPlayerXfm(
-                    (SkeletonCoordSys)i,
-                    mCameraToPlayer[i - 1],
-                    data.mJointPositions,
-                    skeletonFrame.mUpVector
-                );
-            }
-
-            // somethin wrong in here but im fixing this later
-            for (int i = 0; i < kNumJoints; i++) {
-                TrackedJoint &joint = mTrackedJoints[i];
-                for (int j = 0; j < kNumCoordSys; j++) {
-                    if (j == 0) {
-                        joint.mPos[0] = data.mJointPositions[i];
-                    } else {
-                        MultiplyTranspose(
-                            data.mJointPositions[i], mCameraToPlayer[j - 1], joint.mPos[j]
-                        );
-                    }
-                }
-                joint.mConfidence = data.mJointConfidences[i];
-                joint.mRawCameraPos = data.mJointPositions[i];
-            }
-
-            for (int i = 0; i < kNumBones; i++) {
-                mCameraBoneLengths[i] =
-                    BaseSkeleton::BoneLength((SkeletonBone)i, kCoordCamera);
-            }
-
-            mCachedCameraDisplacements.clear();
-
-            Plane vec4 = skeletonFrame.mFloorPlane;
-            mPelvisHeight = (mTrackedJoints[kJointHipRight].mPos[kCoordCamera].y
-                             + mTrackedJoints[kJointHipLeft].mPos[kCoordCamera].y)
-                    * 0.5f
-                + vec4.d;
         }
 
-    } else {
-        Init();
+        for (int i = 1; i < kNumCoordSys; i++) {
+            BaseSkeleton::MakeCameraToPlayerXfm(
+                (SkeletonCoordSys)i,
+                mCameraToPlayer[i - 1],
+                data.mJointPositions,
+                skeletonFrame.mUpVector
+            );
+        }
+
+        for (int i = 0; i < kNumJoints; i++) {
+            TrackedJoint &joint = mTrackedJoints[i];
+            for (int j = 0; j < kNumCoordSys; j++) {
+                Vector3 &pos = joint.mPos[j];
+                if (j == 0) {
+                    pos = data.mJointPositions[i];
+                } else {
+                    MultiplyTranspose(
+                        data.mJointPositions[i], mCameraToPlayer[j - 1], pos
+                    );
+                }
+            }
+            joint.mConfidence = data.mJointConfidences[i];
+            joint.mRawCameraPos = data.mRawJointPositions[i];
+        }
+
+        for (int i = 0; i < kNumBones; i++) {
+            mCameraBoneLengths[i] =
+                BaseSkeleton::BoneLength((SkeletonBone)i, kCoordCamera);
+        }
+
+        mCachedCameraDisplacements.clear();
+
+        Plane vec4 = skeletonFrame.mFloorPlane;
+        mPelvisHeight = (mTrackedJoints[kJointHipRight].mPos[kCoordCamera].y
+                         + mTrackedJoints[kJointHipLeft].mPos[kCoordCamera].y)
+                * 0.5f
+            + vec4.d;
+        break;
+    }
+    default:
+        break;
     }
 }
 
