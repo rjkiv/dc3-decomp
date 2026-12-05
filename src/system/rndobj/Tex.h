@@ -15,18 +15,18 @@
 class RndTex : public Hmx::Object {
 public:
     enum Type {
-        kRegular = 1,
-        kRendered = 2,
-        kMovie = 4,
-        kBackBuffer = 8,
-        kFrontBuffer = 0x18,
-        kRenderedNoZ = 0x22,
-        kShadowMap = 0x42,
-        kDepthVolumeMap = 0xA2,
-        kDensityMap = 0x122,
-        kScratch = 0x200,
+        kRegular = 0x0001,
+        kRendered = 0x0002,
+        kMovie = 0x0004,
+        kBackBuffer = 0x0008,
+        kFrontBuffer = 0x0010 | kBackBuffer,
+        kRenderedNoZ = 0x0020 | kRendered,
+        kShadowMap = 0x0040 | kRendered,
+        kDepthVolumeMap = 0x0080 | kRenderedNoZ,
+        kDensityMap = 0x0100 | kRenderedNoZ,
+        kScratch = 0x0200,
         kDeviceTexture = 0x1000,
-        kRegularLinear = 0x2000
+        kRegularLinear = 0x2000,
     };
     enum AlphaCompress {
         kNoAlpha = 0x0000,
@@ -71,6 +71,15 @@ public:
     NEW_OBJ(RndTex)
     REGISTER_OBJ(RndTex)
 
+    void SetOptimizeForPS3(bool b) { mOptimizeForPS3 = b; }
+    /** Set this texture's bitmap using the supplied parameters.
+     * @param [in] bm The bitmap to assign to this texture.
+     * @param [in] path The path to the texture.
+     * @param [in] bUseBMPFormat TODO
+     */
+    void SetBitmap(const RndBitmap &bm, const char *path, bool bUseBMPFormat, Type type);
+    void SetBitmap(const FilePath &file);
+    void SetBitmap(FileLoader *l);
     /** Set this texture's bitmap using the supplied parameters.
      * @param [in] w The texture's width.
      * @param [in] h The texture's height.
@@ -80,19 +89,24 @@ public:
      * @param [in] path The path to the texture.
      */
     void SetBitmap(int w, int h, int bpp, Type ty, bool useMips, const char *path);
-    /** Set this texture's bitmap using the supplied parameters.
-     * @param [in] bmap The bitmap to assign to this texture.
-     * @param [in] path The path to the texture.
-     * @param [in] b TODO: currently unknown.
-     */
-    void SetBitmap(const RndBitmap &bmap, const char *path, bool b);
-    void SetBitmap(FileLoader *l);
-    void SetBitmap(const FilePath &file);
-    void SetBitmap(const RndBitmap &bm, const char *path, bool bUseBMPFormat, Type type);
+
+    float MipMapK() const { return mMipMapK; }
+    const FilePath &File() const { return mFile; }
+    Type GetType() const { return mType; }
+    int Width() const { return mWidth; }
+    int Height() const { return mHeight; }
+    int Bpp() const { return mBpp; }
+    int NumMips() const { return mNumMips; }
+    int SizeKb() const { return ((mWidth * mHeight * mBpp) / 8 / 1024); }
+    bool OptimizeForPS3() const { return mOptimizeForPS3; }
+    bool IsRenderTarget() const { return mType & kRendered; }
+    bool IsScreenTexture() const { return mType & (kBackBuffer | kFrontBuffer); }
+    bool IsMovieTexture() const { return mType & kMovie; }
+    bool IsRenderedZ() const { return !(mType & kRenderedNoZ); }
+    bool PowerOf2();
     /** Saves the bitmap of this texture to a supplied filename. */
     void SaveBitmap(const char *path);
-    /** Determine whether this texture's dimensions are both powers of 2. */
-    void SetPowerOf2();
+    // public: void SavePng(const char*);
 
     /** Validate the texture based on the supplied properties.
      * @param [in] width The texture's width.
@@ -113,16 +127,7 @@ public:
      */
     static void PlatformBppOrder(const char *path, int &bpp, int &order, bool hasAlpha);
 
-    int SizeKb() const { return ((mWidth * mHeight * mBpp) / 8 / 1024); }
     bool IsBackBuffer() const { return mType & kBackBuffer; }
-    bool IsRenderTarget() const { return mType & kRendered; }
-    int Width() const { return mWidth; }
-    int Height() const { return mHeight; }
-    Type GetType() const { return mType; }
-    const FilePath &File() const { return mFile; }
-    int NumMips() const { return mNumMips; }
-    int Bpp() const { return mBpp; }
-    bool PowerOf2();
 
 protected:
     RndTex();
@@ -168,8 +173,6 @@ protected:
     FilePath mFile; // 0x64
     /** The number of mips in this texture's mipmap. */
     int mNumMips; // 0x6c
-    // /** Whether or not this texture's width and height are powers of 2. */
-    // bool mIsPowerOf2; // 0x70
     /** Unused. Presumably, whether to use specialized computations for the PS3. */
     bool mOptimizeForPS3; // 0x70
     FileLoader *mLoader; // 0x74

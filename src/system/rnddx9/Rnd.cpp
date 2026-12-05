@@ -103,14 +103,12 @@ void DxRnd::PushClipPlanesInternal(ObjPtrVec<RndTransformable> &planes) {
 
             Vector3 tmp;
             Scale(worldXfm.m.z, -1, tmp);
-            Plane p70(worldXfm.v, tmp);
-            Multiply(
-                p70.AsVector4(),
-                RndCam::Current()->InverseTransposeViewProj(),
-                p70.AsVector4()
-            );
-            float plane[4] = { p70.a, p70.b, p70.c, p70.d };
-            mD3DDevice->SetClipPlane(mNumClipPlanes, plane);
+            const Vector3 &v = tmp;
+            Plane p70(worldXfm.v, v);
+            Vector4 v70(p70.a, p70.b, p70.c, p70.d);
+            Multiply(v70, RndCam::Current()->InverseTransposeViewProj(), v70);
+            p70.Set(v70.x, v70.y, v70.z, v70.w);
+            mD3DDevice->SetClipPlane(mNumClipPlanes, (float *)&p70);
             mask |= (1 << mNumClipPlanes++);
         }
     }
@@ -170,36 +168,30 @@ void DxRnd::DrawRectDepth(
     TheShaderMgr.SetPConstant(kPShader_ZRange, depthRange);
 
     static D3DVertexDeclaration *sVertexDecl = nullptr;
-    static D3DVERTEXELEMENT9 sVertexElements[] = { { 0,
-                                                     offsetof(DepthRectVert, pos),
-                                                     D3DDECLTYPE_FLOAT3,
-                                                     D3DDECLMETHOD_DEFAULT,
-                                                     D3DDECLUSAGE_POSITION,
-                                                     0 },
-                                                   { 0,
-                                                     offsetof(DepthRectVert, uv),
-                                                     D3DDECLTYPE_FLOAT3,
-                                                     D3DDECLMETHOD_DEFAULT,
-                                                     D3DDECLUSAGE_TEXCOORD,
-                                                     0 },
-                                                   { 0,
-                                                     offsetof(DepthRectVert, camPos),
-                                                     D3DDECLTYPE_FLOAT3,
-                                                     D3DDECLMETHOD_DEFAULT,
-                                                     D3DDECLUSAGE_TEXCOORD,
-                                                     1 },
-                                                   { 0,
-                                                     offsetof(DepthRectVert, camDelta),
-                                                     D3DDECLTYPE_FLOAT3,
-                                                     D3DDECLMETHOD_DEFAULT,
-                                                     D3DDECLUSAGE_TEXCOORD,
-                                                     2 },
-                                                   D3DDECL_END() };
+    static D3DVERTEXELEMENT9 sVertexElements[] = {
+        { 0,
+         offsetof(DepthRectVert, pos),
+         D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT,
+         D3DDECLUSAGE_POSITION, 0 },
+        { 0,
+         offsetof(DepthRectVert, uv),
+         D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT,
+         D3DDECLUSAGE_TEXCOORD, 0 },
+        { 0,
+         offsetof(DepthRectVert, camPos),
+         D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT,
+         D3DDECLUSAGE_TEXCOORD, 1 },
+        { 0,
+         offsetof(DepthRectVert, camDelta),
+         D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT,
+         D3DDECLUSAGE_TEXCOORD, 2 },
+        D3DDECL_END()
+    };
     static DepthRectVert verts[] = {
-        { -1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
+        { -1, 1,  1, 0, 0, 0, 0, 0, 0, 0, 0, 0 },
         { -1, -1, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0 },
-        { 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
-        { 1, -1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0 },
+        { 1,  1,  1, 1, 0, 0, 0, 0, 0, 0, 0, 0 },
+        { 1,  -1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0 },
     };
 
     for (int i = 0; i < DIM(verts); i++) {
