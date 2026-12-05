@@ -143,7 +143,7 @@ public:
     virtual void AcquireOwnership() {}
     virtual void
     SetShadowMap(RndTex *shadowMap, RndCam *shadowCam, const Hmx::Color *color) {}
-    virtual void SetGSTiming(bool b) { mGsTiming = b; }
+    virtual void SetGSTiming(bool b) { mGSTiming = b; }
     virtual void CaptureNextGpuFrame() {}
     virtual void RemovePointTest(RndFlare *flare);
     virtual bool HasDeviceReset() const { return false; }
@@ -309,7 +309,7 @@ protected:
     const char *mRateGate; // 0x128
     DataArray *mFont; // 0x12c
     int mSync; // 0x130
-    bool mGsTiming; // 0x134
+    bool mGSTiming; // 0x134
     bool mSafeArea; // 0x135
     bool mDrawing; // 0x136
     bool mWorldEnded; // 0x137

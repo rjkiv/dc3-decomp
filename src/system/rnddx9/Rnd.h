@@ -260,9 +260,7 @@ extern DxRnd TheDxRnd;
 
 int D3DFORMAT_BitsPerPixel(D3DFORMAT);
 
-inline DWORD MakeColor(const Hmx::Color &c) {
-    return D3DCOLOR_COLORVALUE(c.red, c.green, c.blue, c.alpha);
-}
+DWORD MakeColor(const Hmx::Color &c);
 
 #define DX_RELEASE(x) (TheDxRnd.AutoRelease(x), x = nullptr)
 #define DX_DELETE(x) (TheDxRnd.AutoDelete(x), x = nullptr)

@@ -395,6 +395,14 @@ D3DBaseTexture *D3DDevice_CreateTexture(
     D3DRESOURCETYPE D3DType
 );
 
+D3DSurface *D3DDevice_CreateSurface(
+    UINT Width,
+    UINT Height,
+    D3DFORMAT D3DFormat,
+    D3DMULTISAMPLE_TYPE MultiSample,
+    const D3DSURFACE_PARAMETERS *pParameters
+);
+
 D3DVertexDeclaration *
 D3DDevice_CreateVertexDeclaration(const D3DVERTEXELEMENT9 *pVertexElements);
 
@@ -602,7 +610,7 @@ struct D3DDevice { /* Size=0x2b00 */
     /* 0x2a8a */ BYTE m_ZFilter[26];
 
     ULONG AddRef();
-    ULONG Release();
+    ULONG Release() { return D3DDevice_Release(this); }
     HRESULT GetDirect3D(Direct3D **ppD3D9);
     HRESULT GetDeviceCaps(D3DCAPS9 *pCaps);
     HRESULT GetDisplayMode(UINT iSwapChain, D3DDISPLAYMODE *pMode);
@@ -723,8 +731,12 @@ struct D3DDevice { /* Size=0x2b00 */
         DWORD MultisampleQuality,
         BOOL Lockable,
         D3DSurface **ppSurface,
-        const D3DSURFACE_PARAMETERS *
-    );
+        const D3DSURFACE_PARAMETERS *pParameters
+    ) {
+        *ppSurface =
+            D3DDevice_CreateSurface(Width, Height, Format, MultiSample, pParameters);
+        return *ppSurface ? S_OK : E_OUTOFMEMORY;
+    }
     HRESULT SetRenderTarget(DWORD RenderTargetIndex, D3DSurface *pRenderTarget) {
         D3DDevice_SetRenderTarget_External(this, RenderTargetIndex, pRenderTarget);
         return S_OK;

@@ -15,3 +15,6 @@ HRESULT D3DXFilterTexture(
 #ifdef __cplusplus
 }
 #endif
+
+// C++ definition
+void D3DXSetDXT3DXT5(BOOL Set);

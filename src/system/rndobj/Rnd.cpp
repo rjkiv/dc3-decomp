@@ -135,7 +135,7 @@ Rnd::Rnd()
       mHeapOverlay(0), mWatchOverlay(0), mStatsOverlay(0), mDefaultMat(0), mOverlayMat(0),
       mOverdrawMat(0), mDefaultCam(0), mWorldCam(0), mDefaultEnv(0), mDefaultLit(0),
       mCubeTex_Black(nullptr), mCubeTex_White(nullptr), mRateTotal(0), mRateCount(5),
-      mFrameID(0), mRateGate("    "), mFont(nullptr), mSync(1), mGsTiming(0),
+      mFrameID(0), mRateGate("    "), mFont(nullptr), mSync(1), mGSTiming(0),
       mSafeArea(0), mDrawing(0), mWorldEnded(1), mAspect(kWidescreen),
       mDrawMode(kDrawNormal), mShowShaderCost(0), mShowOverdraw(0), mShrinkToSafeArea(1),
       mInGame(0), mVerboseTimers(0), mDisablePostProc(0), mShowBones(0),
@@ -364,7 +364,7 @@ void Rnd::PreInit() {
     mConsole = new RndConsole();
     mWorldEnded = true;
     mDrawing = false;
-    mGsTiming = mTimersOverlay->Showing();
+    mGSTiming = mTimersOverlay->Showing();
     CreateDefaults();
     InitParticleSystem();
     DataRegisterFunc("keep_going", FailKeepGoing);

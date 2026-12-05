@@ -25,6 +25,10 @@ DxRnd TheDxRnd;
 Rnd &TheRnd = TheDxRnd;
 NgRnd &TheNgRnd = TheDxRnd;
 
+DWORD MakeColor(const Hmx::Color &c) {
+    return D3DCOLOR_COLORVALUE(c.red, c.green, c.blue, c.alpha);
+}
+
 BEGIN_HANDLERS(DxRnd)
     HANDLE_ACTION(suspend, Suspend())
     HANDLE_SUPERCLASS(Rnd)

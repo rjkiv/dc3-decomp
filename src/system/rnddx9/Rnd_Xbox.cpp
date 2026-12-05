@@ -11,6 +11,7 @@
 #include "MultiMesh.h"
 #include "Part.h"
 #include "os/OSFuncs.h"
+#include "rndobj/BaseMaterial.h"
 #include "rndobj/Mat.h"
 #include "rndobj/RenderState.h"
 #include "Tex.h"
@@ -50,6 +51,7 @@
 #include "xdk/xapilibi/processthreadsapi.h"
 #include "xdk/xapilibi/xbase.h"
 #include "xdk/xapilibi/xbox.h"
+#include "xdk/xgraphics/xgraphics.h"
 
 static const float kZClearValue = 0;
 static const float kGPUCyclesPerMs = 500000;
@@ -63,14 +65,50 @@ void CDError() {
 void DxModal(Debug::ModalType &t, FixedString &s, bool b) { TheDxRnd.Modal(t, s, b); }
 
 void CreateBackBuffers(
-    int,
-    int,
-    D3DMULTISAMPLE_TYPE,
-    unsigned int &,
-    unsigned int &,
-    D3DSurface *&,
-    D3DSurface *&
-);
+    int width,
+    int height,
+    D3DMULTISAMPLE_TYPE msaa,
+    unsigned int &baseEDRam,
+    unsigned int &baseHierZ,
+    D3DSurface *&pColor,
+    D3DSurface *&pDepth
+) {
+    UINT size8 = XGSurfaceSize(width, height, D3DFMT_A8R8G8B8, msaa);
+    UINT sizefs8 = XGSurfaceSize(width, height, D3DFMT_D24FS8, msaa);
+
+    UINT i9 = width;
+    UINT i6 = height;
+    if (msaa >= D3DMULTISAMPLE_2_SAMPLES) {
+        i6 *= 2;
+    }
+    if (msaa == D3DMULTISAMPLE_4_SAMPLES) {
+        i9 *= 2;
+    }
+
+    baseEDRam = 0x800;
+    baseHierZ = 0xE10;
+
+    D3DSURFACE_PARAMETERS params = {};
+
+    baseEDRam -= sizefs8;
+    params.Base = baseEDRam;
+    baseHierZ -= (((i9 + 0x1FU) >> 5) * ((i6 + 0xFU) >> 4)) & 0x7FFFFF;
+    params.HierarchicalZBase = baseHierZ;
+
+    HRESULT hr = TheDxRnd.Device()->CreateDepthStencilSurface(
+        width, height, D3DFMT_D24FS8, msaa, 0, false, &pDepth, &params
+    );
+    DX_ASSERT(hr, 0x2CE);
+
+    baseEDRam -= size8;
+    params.Base = baseEDRam;
+    params.HierarchicalZBase = -1;
+
+    hr = TheDxRnd.Device()->CreateDepthStencilSurface(
+        width, height, D3DFMT_A8R8G8B8, msaa, 0, false, &pColor, &params
+    );
+    DX_ASSERT(hr, 0x2D4);
+}
 
 DxRnd::DxRnd()
     : mD3D(0), mD3DDevice(nullptr), mWnd(0), mDevType(D3DDEVTYPE_HAL), mInverseZ(1),
@@ -192,17 +230,16 @@ void DxRnd::BeginDrawing() {
         ReleaseAutoRelease();
     }
     Rnd::BeginDrawing();
-    if (mGsTiming) {
+    if (mGSTiming) {
         PerfCountersInit();
         PerfCountersStart();
     }
     DrawPreClear();
     Hmx::Color c = mClearColor;
-    mD3DDevice->Clear(0, nullptr, 0x31, MakeColor(c), 0, 0);
-    if (mRegisterAlloc != 1) {
-        mRegisterAlloc = kRegDefault;
-        mD3DDevice->SetShaderGPRAllocation(0, mDefaultVSRegAlloc, mDefaultPSRegAlloc);
-    }
+    mD3DDevice->Clear(
+        0, nullptr, 0x31, D3DCOLOR_COLORVALUE(c.red, c.green, c.blue, 0), 0, 0
+    );
+    SetShaderRegisterAlloc(kRegDefault);
     ResetStats();
     {
         static Timer *t = AutoTimer::GetTimer("cpu");
@@ -246,7 +283,7 @@ void DxRnd::EndDrawing() {
     if (drawTimer) {
         drawTimer->Stop();
     }
-    if (mGsTiming) {
+    if (mGSTiming) {
         {
             static Timer *cpuTimer = AutoTimer::GetTimer("cpu");
             if (cpuTimer) {
@@ -413,19 +450,31 @@ void DxRnd::SetupGamma() {
     float gamma;
     if (cfg->FindData("gamma", gamma, false)) {
         D3DGAMMARAMP ramp;
-        for (int i = 0; i < 256; i++) {
-            float powed = (float)std::pow(i * 0.00390625f, gamma) * 1024.0f;
-            ramp.red[i] = powed;
-            ramp.green[i] = powed;
-            ramp.blue[i] = powed;
+        for (unsigned short i = 0; i < 256; i++) {
+            float powed = powf(i / 256.0f, gamma) * 1024.0f;
+            unsigned short usPowed = powed;
+            usPowed <<= 6;
+            ramp.red[i] = usPowed;
+            ramp.green[i] = usPowed;
+            ramp.blue[i] = usPowed;
         }
         mD3DDevice->SetGammaRamp(0, 0, &ramp);
     }
 }
 
+void DxRnd::InitRenderState() {
+    PhysMemTypeTracker t("D3D(phys):DxRnd");
+    if (!mD3DDevice) {
+        return;
+    } else {
+        SetDefaultRenderStates();
+        D3DXSetDXT3DXT5(true);
+        SetupGamma();
+    }
+}
+
 void DxRnd::SetDefaultRenderStates() {
-    D3DCAPS9 caps;
-    memset(&caps, 0, sizeof(D3DCAPS9));
+    D3DCAPS9 caps = {};
     GetDeviceCaps(&caps);
     TheDxRnd.Device()->SetRenderState(D3DRS_ALPHAREF, 0);
     TheDxRnd.Device()->SetRenderState(D3DRS_ALPHAFUNC, D3DCMP_GREATER);
@@ -444,7 +493,9 @@ void DxRnd::SetDefaultRenderStates() {
 
 void DxRnd::BeginTiling(const Hmx::Color &c, float f, unsigned int ui) {
     if (mNumTiles == 0) {
-        mD3DDevice->Clear(0, nullptr, 0x31, MakeColor(c), f, ui);
+        mD3DDevice->Clear(
+            0, nullptr, 0x31, D3DCOLOR_COLORVALUE(c.red, c.green, c.blue, c.alpha), f, ui
+        );
     } else {
         XMVECTOR v;
         v.v[0] = c.red;
@@ -475,7 +526,7 @@ void DxRnd::PerfCountersInit() {
 }
 
 void DxRnd::PerfCountersStart() {
-    MILO_ASSERT(mGsTiming == true, 0x249);
+    MILO_ASSERT(mGSTiming == true, 0x249);
     MILO_ASSERT(mCreatedPerfCounters == true, 0x24A);
     MILO_ASSERT(mGPUTimer != NULL, 0x24B);
     MILO_ASSERT(mPerfCounterStart != NULL, 0x24C);
@@ -485,7 +536,7 @@ void DxRnd::PerfCountersStart() {
 }
 
 void DxRnd::PerfCountersStop() {
-    MILO_ASSERT(mGsTiming == true, 0x25D);
+    MILO_ASSERT(mGSTiming == true, 0x25D);
     MILO_ASSERT(mCreatedPerfCounters == true, 0x25E);
     MILO_ASSERT(mGPUTimer != NULL, 0x25F);
     MILO_ASSERT(mPerfCounterStart != NULL, 0x260);
@@ -558,16 +609,16 @@ void DxRnd::SetShaderRegisterAlloc(RegisterAlloc s) {
     if (mRegisterAlloc != s) {
         mRegisterAlloc = s;
         switch (s) {
-        case 0:
+        case kRegInit:
             mD3DDevice->SetShaderGPRAllocation(0, 0, 0);
             break;
-        case 1:
+        case kRegDefault:
             mD3DDevice->SetShaderGPRAllocation(0, mDefaultVSRegAlloc, mDefaultPSRegAlloc);
             break;
-        case 2:
+        case kRegPostProc:
             mD3DDevice->SetShaderGPRAllocation(0, 0x10, 0x70);
             break;
-        case 3:
+        case kRegStream:
             mD3DDevice->SetShaderGPRAllocation(0, 0x10, 0x70);
             break;
         default:
@@ -609,13 +660,20 @@ void DxRnd::ModalDraw(Debug::ModalType t, const char *cc) {
     mD3DDevice->GetDepthStencilSurface(&stencilSurface);
     mD3DDevice->SetRenderTarget(0, mBackBuffer_World);
     mD3DDevice->SetDepthStencilSurface(nullptr);
-    Hmx::Color color(0, 0.1, 0.5, 0);
+    Hmx::Color color(0, 0.5f, 0.1f);
     if (t == Debug::kModalFail) {
-        color.alpha = 0.25f;
+        color.red = 0.25f;
         color.green = 0;
         color.blue = 0;
     }
-    mD3DDevice->Clear(0, nullptr, 0x31, MakeColor(color), 0, 0);
+    mD3DDevice->Clear(
+        0,
+        nullptr,
+        0x31,
+        D3DCOLOR_COLORVALUE(color.red, color.green, color.blue, color.alpha),
+        kZClearValue,
+        0
+    );
     Rnd::DrawStringScreen(cc, Vector2(0.025f, 0.025f), Hmx::Color(1, 1, 1, 1), true);
     RndOverlay::DrawAll(true);
     mD3DDevice->Resolve(0, nullptr, FrontBuffer(), nullptr, 0, 0, nullptr, 0, 0, nullptr);
@@ -851,12 +909,32 @@ void DxRnd::CopyPostProcess() {
     }
 }
 
-static DWORD sPointTestFence = -1;
+void DxRnd::FinishPostProcess() {
+    SetFrameBuffersAsSource();
+    TheDxRnd.Device()->SetSamplerState(3, D3DSAMP_MINFILTER, 1);
+    TheDxRnd.Device()->SetSamplerState(3, D3DSAMP_MAGFILTER, 1);
+    TheDxRnd.Device()->SetSamplerState(3, D3DSAMP_ADDRESSU, 2);
+    TheDxRnd.Device()->SetSamplerState(3, D3DSAMP_ADDRESSV, 2);
+    TheDxRnd.Device()->SetSamplerState(0xD, D3DSAMP_MINFILTER, 1);
+    TheDxRnd.Device()->SetSamplerState(0xD, D3DSAMP_MAGFILTER, 1);
+    mD3DDevice->SetRenderTarget(0, mBackBuffer_World);
+    mD3DDevice->SetDepthStencilSurface(mDepthBuffer_World);
+    mD3DDevice->Clear(0, nullptr, 0x31, MakeColor(Hmx::Color(0, 0, 0.3f)), 0, 0);
+
+    Hmx::Rect screenRect(0, 0, mScreenWidth, mScreenHeight);
+    RndMat *mat = TheShaderMgr.GetPostProcMat();
+    mat->SetBlend(BaseMaterial::kBlendSrc);
+    mat->SetZMode(BaseMaterial::kDisable);
+    TheShaderMgr.SetPostCopyPrevious(false);
+    DrawRect(screenRect, mat, kPostprocessShader, Hmx::Color(), nullptr, nullptr);
+    SavePostBuffer();
+}
 
 void DxRnd::DoPointTests() {
-    if (sPointTestFence != -1) {
-        mD3DDevice->BlockOnFence(sPointTestFence);
-        sPointTestFence = -1;
+    static DWORD sFence = -1;
+    if (sFence != -1) {
+        mD3DDevice->BlockOnFence(sFence);
+        sFence = -1;
     }
     if (mQueryManager && !TheHiResScreen.Active()) {
         FOREACH (it, mLastPointTests) {
@@ -904,7 +982,7 @@ void DxRnd::DoPointTests() {
                     mQueryManager->EndQuery(uiRef);
                 }
             }
-            sPointTestFence = mD3DDevice->InsertFence();
+            sFence = mD3DDevice->InsertFence();
             NgMat::SetCurrent(nullptr);
             TheDxRnd.Device()->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
             TheDxRnd.Device()->SetRenderState(D3DRS_VIEWPORTENABLE, 1);

@@ -132,7 +132,8 @@ void DxParticleSys::DrawParticles(const Hmx::Color &col) {
             upload->posx = p->pos.x;
             upload->posy = p->pos.y;
             upload->posz = p->pos.z;
-            upload->color = MakeColor(mult);
+            upload->color =
+                D3DCOLOR_COLORVALUE(mult.red, mult.green, mult.blue, mult.alpha);
             upload->uv0.x = p->size;
             upload->uv0.y = p->vel.x * 2;
             upload->uv0.z = p->vel.y * 2;
@@ -150,7 +151,8 @@ void DxParticleSys::DrawParticles(const Hmx::Color &col) {
             upload->posx = p->pos.x;
             upload->posy = p->pos.y;
             upload->posz = p->pos.z;
-            upload->color = MakeColor(mult);
+            upload->color =
+                D3DCOLOR_COLORVALUE(mult.red, mult.green, mult.blue, mult.alpha);
             upload->uv0.x = p->size;
             upload->uv0.y = p->angle;
             upload->uv0.z = p->swingArm;
