@@ -55,6 +55,13 @@ static const float kZClearValue = 0;
 static const float kGPUCyclesPerMs = 500000;
 static const float kGPUTimerSlop = 1.075f;
 
+void CDError() {
+    TheDxRnd.Suspend();
+    ShowDirtyDiscError();
+}
+
+void DxModal(Debug::ModalType &t, FixedString &s, bool b) { TheDxRnd.Modal(t, s, b); }
+
 void CreateBackBuffers(
     int,
     int,
@@ -72,12 +79,13 @@ DxRnd::DxRnd()
       mCreatedPerfCounters(0), mDrawingUI(0), mSuspended(0), mGPUCaptureInProgress(0),
       mPreInitialized(0), mNumClipPlanes(0) {
     mD3D = (Direct3D *)1;
-    mFrontBuffer[0] = 0;
-    mFrontBuffer[1] = 0;
-    mBackBuffer_World = 0;
-    mDepthBuffer_World = 0;
-    mBackBuffer_UI = 0;
-    mDepthBuffer_UI = 0;
+    for (int i = 0; i < kNumFrontBuffers; i++) {
+        mFrontBuffer[i] = nullptr;
+    }
+    mBackBuffer_World = nullptr;
+    mDepthBuffer_World = nullptr;
+    mBackBuffer_UI = nullptr;
+    mDepthBuffer_UI = nullptr;
     mBackBufferFlags = 0;
     mCurrFront = 0;
     mNumTiles = 0;
@@ -89,13 +97,6 @@ DxRnd::~DxRnd() {
         mD3D = nullptr;
     }
 }
-
-void CDError() {
-    TheDxRnd.Suspend();
-    ShowDirtyDiscError();
-}
-
-void DxModal(Debug::ModalType &t, FixedString &s, bool b) { TheDxRnd.Modal(t, s, b); }
 
 void DxRnd::PreInit(HWND) {
     if (!mPreInitialized) {
