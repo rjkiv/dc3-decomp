@@ -229,64 +229,82 @@ bool DxRnd::Offscreen() const {
     return ret;
 }
 
-void DxRnd::CreateLargeQuad(int i1, int i2, LargeQuadRenderData &quadData) {
-    int i1sub = i1 - 1;
-    int i2sub = i2 - 1;
-    D3DIndexBuffer *indexBuffer;
+void DxRnd::CreateLargeQuad(int width, int height, LargeQuadRenderData &quadData) {
+    int wsub = width - 1;
+    int hsub = height - 1;
+    D3DIndexBuffer *pIndexBuffer;
+
     BeginMemTrackObjectName(__FUNCTION__);
     HRESULT hr = mD3DDevice->CreateIndexBuffer(
-        i2sub * i1sub * 0x10, 0, D3DFMT_INDEX32, 0, &indexBuffer, nullptr
+        hsub * wsub * (sizeof(int) * 4), 0, D3DFMT_INDEX32, 0, &pIndexBuffer, nullptr
     );
     DX_ASSERT(hr, 0x2E3);
     EndMemTrackObjectName();
-    void *data;
-    indexBuffer->Lock(0, 0, &data, 0);
-    for (int i = 0; i < i2sub; i++) {
-        for (int j = 0; j < i1sub; j++) {
+
+    // int[hsub][wsub][4] - 3D array?
+    int ***iData;
+    pIndexBuffer->Lock(0, 0, (void **)&iData, 0);
+    for (uint i = 0; i < hsub; i++) {
+        for (uint j = 0; j < wsub; j++) {
+            int *cur = iData[i][j];
+            cur[0] = i * width + j;
+            cur[1] = i * width + j + 1;
+            cur[2] = (i + 1) * width + j + 1;
+            cur[3] = (i + 1) * width + j;
         }
     }
-    D3DVertexBuffer *vertexBuffer;
+    pIndexBuffer->Unlock();
+
+    D3DVertexBuffer *pVertexBuffer;
     BeginMemTrackObjectName(__FUNCTION__);
-    UINT vLen = i2 * i1 * 0x14;
-    hr = mD3DDevice->CreateVertexBuffer(vLen, 0, 0, 0, &vertexBuffer, nullptr);
+    UINT vLen = height * width * (sizeof(float) * 5);
+    hr = mD3DDevice->CreateVertexBuffer(vLen, 0, 0, 0, &pVertexBuffer, nullptr);
     DX_ASSERT(hr, 0x2FB);
     EndMemTrackObjectName();
-    vertexBuffer->Lock(0, vLen, &data, 0);
-    for (int i = 0; i < i2; i++) {
-        for (int j = 0; j < i1; j++) {
+
+    // float[height][width][5] - 3D array?
+    float ***vData;
+    pVertexBuffer->Lock(0, vLen, (void **)&vData, 0);
+    float invw = 1 / (float)width;
+    float invh = 1 / (float)height;
+    for (uint i = 0; i < height; i++) {
+        for (uint j = 0; j < width; j++) {
+            float *cur = vData[i][j];
+            cur[0] = j;
+            cur[1] = i;
+            cur[2] = 0;
+            cur[3] = (float)j * invh;
+            cur[4] = (float)i * invw;
         }
     }
-    vertexBuffer->Unlock();
-    quadData.mIndexBuffer = indexBuffer;
-    quadData.mVertBuffer = vertexBuffer;
-    quadData.mWidth = i1;
-    quadData.mHeight = i2;
+    pVertexBuffer->Unlock();
+
+    quadData.mIndexBuffer = pIndexBuffer;
+    quadData.mVertBuffer = pVertexBuffer;
+    quadData.mWidth = width;
+    quadData.mHeight = height;
 }
 
 void DxRnd::DrawLargeQuad(
     const LargeQuadRenderData &data, const Transform &tf, RndMat *mat, ShaderType s
 ) {
     RndMat *next = mat ? mat->NextPass() : nullptr;
-    while (mat != nullptr) {
-        RndShader::SelectConfig(mat, s, false);
+    for (RndMat *it = mat; it != nullptr;) {
+        RndShader::SelectConfig(it, s, false);
         mD3DDevice->SetIndices(static_cast<D3DIndexBuffer *>(data.mIndexBuffer));
         mD3DDevice->SetStreamSource(
             0, static_cast<D3DVertexBuffer *>(data.mVertBuffer), 0, 20
         );
         mD3DDevice->SetFVF(D3DFVF_TEX1 | D3DFVF_XYZ);
-        TheShaderMgr.SetVConstant((VShaderConstant)0x5c, Hmx::Matrix4(tf));
+        TheShaderMgr.SetVConstant(kVShader_TransformList0, Hmx::Matrix4(tf));
         DxTex *tex = static_cast<DxTex *>(mat->DiffuseTex());
         mD3DDevice->SetTexture(16, tex->Tex());
         mD3DDevice->SetTexture(0, tex->Tex());
         mD3DDevice->DrawIndexedVertices(
             D3DPT_QUADLIST, 0, 0, (data.mHeight - 1) * (data.mWidth - 1) * 4
         );
-        if (next) {
-            mat = next;
-            next = next->NextPass();
-        } else {
-            break;
-        }
+        it = next;
+        next = next ? next->NextPass() : nullptr;
     }
     mD3DDevice->SetIndices(nullptr);
     mD3DDevice->SetStreamSource(0, nullptr, 0, 0);
@@ -317,66 +335,103 @@ void DxRnd::PostDeviceReset() {
 }
 
 D3DFORMAT DxRnd::D3DFormatForBitmap(const RndBitmap &bitmap) {
-    D3DFORMAT ret = D3DFMT_UNKNOWN;
-    int fmt = bitmap.Order() & 0x38;
+    D3DFORMAT fmt = D3DFMT_UNKNOWN;
+    int order = bitmap.Order() & RndBitmap::kDXT_MASK;
     int bpp = bitmap.Bpp();
 
-    switch (fmt) {
-    case 0: {
+    switch (order) {
+    case RndBitmap::kARGB: {
         switch (bpp) {
         case 4:
         case 8:
-            ret = D3DFMT_A8R8G8B8;
+            fmt = D3DFMT_A8R8G8B8;
             break;
         case 0x10:
-            ret = D3DFMT_A1R5G5B5;
+            fmt = D3DFMT_A1R5G5B5;
             break;
         case 0x18:
-            ret = D3DFMT_X8R8G8B8;
+            fmt = D3DFMT_X8R8G8B8;
             break;
         case 0x20:
-            ret = D3DFMT_A8R8G8B8;
+            fmt = D3DFMT_A8R8G8B8;
             break;
         default:
             MILO_FAIL("Invalid bpp: %d", bpp);
             break;
         }
     } break;
-    case 8:
-        ret = D3DFMT_DXT1;
+    case RndBitmap::kDXT1:
+        fmt = D3DFMT_DXT1;
         break;
-    case 0x10:
-        ret = D3DFMT_DXT3;
+    case RndBitmap::kDXT3:
+        fmt = D3DFMT_DXT3;
         break;
-    case 0x18:
-        ret = D3DFMT_DXT5;
+    case RndBitmap::kDXT5:
+        fmt = D3DFMT_DXT5;
         break;
-    case 0x20:
-        ret = D3DFMT_DXN;
+    case RndBitmap::kDXN:
+        fmt = D3DFMT_DXN;
         break;
     default:
-        MILO_FAIL("Invalid dxt format: %d", fmt);
+        MILO_FAIL("Invalid dxt format: %d", order);
         break;
     }
-    MILO_ASSERT(ret != D3DFMT_UNKNOWN, 999);
-    return ret;
+    MILO_ASSERT(fmt != D3DFMT_UNKNOWN, 999);
+    return fmt;
 }
 
 int DxRnd::BitmapOrderForD3DFormat(D3DFORMAT fmt) {
     switch (fmt) {
     case D3DFMT_DXT1:
     case D3DFMT_LIN_DXT1:
-        return 8;
+        return RndBitmap::kDXT1;
     case D3DFMT_DXT3:
     case D3DFMT_LIN_DXT3:
-        return 0x10;
+        return RndBitmap::kDXT3;
     case D3DFMT_DXT5:
     case D3DFMT_LIN_DXT5:
-        return 0x18;
+        return RndBitmap::kDXT5;
     case D3DFMT_DXN:
     case D3DFMT_LIN_DXN:
-        return 0x20;
+        return RndBitmap::kDXN;
     default:
+        return RndBitmap::kARGB;
+    }
+}
+
+int D3DFORMAT_BitsPerPixel(D3DFORMAT fmt) {
+    switch (fmt) {
+    case D3DFMT_LIN_DXT1:
+    case D3DFMT_DXT1:
+        return 4;
+    case D3DFMT_LIN_DXT3:
+    case D3DFMT_LIN_DXT5:
+    case D3DFMT_DXT3:
+    case D3DFMT_DXT5:
+    case D3DFMT_L8:
+        return 8;
+    case D3DFMT_LIN_A1R5G5B5:
+    case D3DFMT_A1R5G5B5:
+    case D3DFMT_LE_LIN_UYVY:
+    case D3DFMT_LIN_D16:
+    case D3DFMT_D16:
+    case D3DFMT_LIN_X1R5G5B5:
+    case D3DFMT_LIN_R5G6B5:
+    case D3DFMT_X1R5G5B5:
+    case D3DFMT_R5G6B5:
+        return 16;
+    case D3DFMT_LIN_A8R8G8B8:
+    case D3DFMT_A8R8G8B8:
+    case D3DFMT_A2R10G10B10:
+    case D3DFMT_D24FS8:
+    case D3DFMT_LIN_X8R8G8B8:
+    case D3DFMT_X8R8G8B8:
+    case 0x28287EB2:
+    case D3DFMT_LIN_D24S8:
+    case D3DFMT_D24S8:
+        return 32;
+    default:
+        MILO_FAIL("Currently unsupported D3DFORMAT: %d", fmt);
         return 0;
     }
 }
