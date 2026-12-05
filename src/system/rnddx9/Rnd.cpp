@@ -426,7 +426,7 @@ int D3DFORMAT_BitsPerPixel(D3DFORMAT fmt) {
     case D3DFMT_D24FS8:
     case D3DFMT_LIN_X8R8G8B8:
     case D3DFMT_X8R8G8B8:
-    case 0x28287EB2:
+    case 0x28287EB2: // what is this?
     case D3DFMT_LIN_D24S8:
     case D3DFMT_D24S8:
         return 32;

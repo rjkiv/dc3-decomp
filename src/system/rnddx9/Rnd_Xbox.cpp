@@ -86,7 +86,7 @@ DxRnd::DxRnd()
 
 DxRnd::~DxRnd() {
     if ((unsigned int)mD3D) {
-        mD3D = 0;
+        mD3D = nullptr;
     }
 }
 
@@ -97,7 +97,7 @@ void CDError() {
 
 void DxModal(Debug::ModalType &t, FixedString &s, bool b) { TheDxRnd.Modal(t, s, b); }
 
-void DxRnd::PreInit(HWND__ *) {
+void DxRnd::PreInit(HWND) {
     if (!mPreInitialized) {
         mPreInitialized = true;
         DataArray *cfg = SystemConfig("rnd");
@@ -143,7 +143,7 @@ void DxRnd::PreInit(HWND__ *) {
     }
 }
 
-void DxRnd::Init(HWND__ *h) {
+void DxRnd::Init(HWND h) {
     PreInit(h);
     mQueryManager = new DxRndOcclusionQueryMgr();
     NgRnd::Init();

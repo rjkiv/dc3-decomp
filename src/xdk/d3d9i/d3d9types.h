@@ -816,6 +816,7 @@ typedef enum _D3DSWAPEFFECT {
 struct HWND__ { /* Size=0x4 */
     /* 0x0000 */ INT unused;
 };
+typedef struct HWND__ *HWND;
 
 typedef struct _D3DPRESENT_PARAMETERS_ { /* Size=0x7c */
     /* 0x0000 */ UINT BackBufferWidth;
@@ -825,7 +826,7 @@ typedef struct _D3DPRESENT_PARAMETERS_ { /* Size=0x7c */
     /* 0x0010 */ _D3DMULTISAMPLE_TYPE MultiSampleType;
     /* 0x0014 */ DWORD MultiSampleQuality;
     /* 0x0018 */ _D3DSWAPEFFECT SwapEffect;
-    /* 0x001c */ HWND__ *hDeviceWindow;
+    /* 0x001c */ HWND hDeviceWindow;
     /* 0x0020 */ BOOL Windowed;
     /* 0x0024 */ BOOL EnableAutoDepthStencil;
     /* 0x0028 */ _D3DFORMAT AutoDepthStencilFormat;
@@ -1095,7 +1096,7 @@ typedef struct _D3DDISPLAYMODE { /* Size=0x10 */
 typedef struct _D3DDEVICE_CREATION_PARAMETERS { /* Size=0x10 */
     /* 0x0000 */ UINT AdapterOrdinal;
     /* 0x0004 */ D3DDEVTYPE DeviceType;
-    /* 0x0008 */ HWND__ *hFocusWindow;
+    /* 0x0008 */ HWND hFocusWindow;
     /* 0x000c */ DWORD BehaviorFlags;
 } D3DDEVICE_CREATION_PARAMETERS;
 

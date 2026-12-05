@@ -84,7 +84,26 @@ public:
     virtual void SetVertShaderTex(RndTex *, int);
     virtual void UpdateScalerParams();
 
+    void PreInit(HWND hWnd);
+    void Init(HWND hWnd);
+    // public: D3DTexture* GetPostProcessSource();
+    // public: D3DTexture* GetPostProcessZSource();
+    // public: void ShowCursor(bool);
+    HWND Wnd() const { return mWnd; }
+    Direct3D *D3D() const { return mD3D; }
     D3DDevice *Device() const { return mD3DDevice; }
+    D3DSurface *BackBuffer() const;
+    bool InverseZ() const { return mInverseZ; }
+    void SetInverseZ(bool b) { mInverseZ = b; }
+    D3DDevice *operator->() const { return mD3DDevice; }
+    void InitRenderState();
+    void SetDefaultRenderStates();
+    HRESULT GetDeviceCaps(D3DCAPS9 *caps);
+    // public: D3DXMATRIX* IdentityMtx() const;
+    D3DFORMAT D3DFormatForBitmap(const RndBitmap &bm);
+    int BitmapOrderForD3DFormat(D3DFORMAT fmt);
+    // public: void CopyBitmapToSurface(D3DSurface*, const RndBitmap&);
+    // public: void CopySurfaceToBitmap(RndBitmap&, D3DSurface*);
     void AutoRelease(D3DResource *r) {
         if (r) {
             if (mSplashing) {
@@ -120,27 +139,25 @@ public:
             }
         }
     }
-
-    D3DDevice *operator->() const { return mD3DDevice; }
-    bool InverseZ() const { return mInverseZ; }
-    void SetInverseZ(bool b) { mInverseZ = b; }
-    D3DSurface *BackBuffer() const;
-    void PreInit(HWND__ *);
-    void Init(HWND__ *);
     D3DTexture *FrontBuffer();
     D3DTexture *NotFrontBuffer();
-    void ReleaseAutoRelease();
-    void InitRenderState();
-    D3DFORMAT D3DFormatForBitmap(const RndBitmap &);
-    int BitmapOrderForD3DFormat(D3DFORMAT);
-    HRESULT GetDeviceCaps(D3DCAPS9 *);
+    D3DTexture *PreProcessBuffer() { return mPreProcessBuffer; }
+    D3DTexture *PostProcessBuffer() { return mPostProcessBuffer; }
+    // public: D3DTexture* DepthBuffer();
     void Present();
-    void SetDefaultRenderStates();
-    void SetShaderRegisterAlloc(RegisterAlloc);
+    // public: bool GPUCaptureInProgress() const;
+    // public: uint32_t MaxEDRamAddr() const;
+    // public: uint32_t MaxHierZAddr() const;
+    void EnableHdr(bool hdr) { mHdrEnabled = hdr; }
+    bool IsHdrEnabled() const { return mHdrEnabled; }
+    int NumTiles() const { return mNumTiles; }
+    const D3DRECT *TileRects() const { return mTileRects; }
+    void ReleaseAutoRelease();
+    void SetShaderRegisterAlloc(RegisterAlloc s);
 
-    static const char *Error(HRESULT);
+    static const char *Error(HRESULT r);
 
-    XVIDEO_MODE *VideoMode() { return &mVideoMode; }
+    XVIDEO_MODE *VideoMode() { return &mVideoMode; } // not in the pdb!
 
 protected:
     virtual void DoPostProcess();
@@ -151,31 +168,39 @@ private:
     virtual void DoWorldEnd();
 
     void InitBuffers();
+    void TerminateBuffers();
+    void ResetDevice();
     void PreDeviceReset();
     void PostDeviceReset();
-    void CreatePostTextures();
-    void ResetDevice();
-    void TerminateBuffers();
+    void DrawSafeArea(float safe, bool widescreen, const Hmx::Color &c);
+    void DoPointTests();
+    void BeginTiling(const Hmx::Color &color, float z, unsigned int stencil);
+    void EndTiling(D3DBaseTexture *dest, int bias);
+    //   private: void BlockUntilIdle();
+    //   private: void ModulateColorXfm();
     void SetupGamma();
-    void BeginTiling(const Hmx::Color &, float, unsigned int);
+    void CreatePostTextures();
+    //   private: void AddObject(DxObject*);
+    //   private: void RemoveObject(DxObject*);
+    void CopyPostProcess();
+    void SetFrameBuffersAsSource();
+    void SavePreBuffer();
+    void SavePostBuffer();
+    void FinishPostProcess();
+    //   private: bool CanAsyncSwap() const;
+    //   private: void SetAsyncSwap(bool);
     void PerfCountersInit();
     void PerfCountersStart();
     void PerfCountersStop();
-    void EndTiling(D3DBaseTexture *, int);
-    void SavePreBuffer();
-    void SavePostBuffer();
-    void SetFrameBuffersAsSource();
-    void FinishPostProcess();
-    void CopyPostProcess();
-    void DoPointTests();
-    void DrawSafeArea(float, bool, const Hmx::Color &);
+    //   private: void PerfCountersTerm();
 
     static D3DXMATRIX sIdentityMtx;
+    static const unsigned int kNumFrontBuffers = 2;
 
     Direct3D *mD3D; // 0x220
     D3DDevice *mD3DDevice; // 0x224
     DWORD mDeviceOwningThread; // 0x228
-    HWND__ *mWnd; // 0x22c
+    HWND mWnd; // 0x22c
     D3DDEVTYPE mDevType; // 0x230
     D3DPRESENT_PARAMETERS mPresentParams; // 0x234
     std::list<DxObject *> mObjects; // 0x2b0
@@ -188,11 +213,11 @@ private:
     bool mMaxFrameRate; // 0x300
     bool mInverseZ; // 0x301
     std::vector<D3DResource *> mAutoRel; // 0x304
-    std::vector<D3DBaseTexture *> mAutoDel; // 0x310 - deleted textures?
+    std::vector<D3DBaseTexture *> mAutoDel; // 0x310
     XVIDEO_MODE mVideoMode; // 0x31c
     bool mTiling; // 0x34c
     bool mHdrEnabled; // 0x34d
-    D3DTexture *mFrontBuffer[2]; // 0x350
+    D3DTexture *mFrontBuffer[kNumFrontBuffers]; // 0x350
     D3DTexture *mDepthFrontBuffer; // 0x358
     unsigned int mCurrFront; // 0x35c
     bool mAsyncSwapDesired; // 0x360
