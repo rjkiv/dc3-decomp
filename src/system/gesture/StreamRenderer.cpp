@@ -546,13 +546,10 @@ void StreamRenderer::DrawToTexture() {
 
         RndMat *work = SetUpWorkingMat();
         ShaderType shaderType = GetShaderType();
-        RndTex *lagTex;
-        if (mLagPrimaryTexture) {
-            lagTex = mLaggedPrimaryTexture[mLaggedPingPong];
-        } else {
-            lagTex = cam->GetStreamTex((LiveCameraInput::BufferType)(stream1));
-        }
-        RndTex *blurTex = mNumBlurs ? mOutputTexture.Ptr() : mBlurRT[0];
+        LiveCameraInput::BufferType buf = (LiveCameraInput::BufferType)(stream1 != 0);
+        RndTex *lagTex = mLagPrimaryTexture ? mLaggedPrimaryTexture[mLaggedPingPong]
+                                            : cam->GetStreamTex(buf);
+        RndTex *blurTex = mNumBlurs ? mBlurRT[0] : mOutputTexture.Ptr();
         RndCam *curCam = RndCam::Current();
         const RndTex *cam_tex = RndCam::Current()->TargetTex();
         if (cam_tex != nullptr) {
@@ -768,37 +765,42 @@ void StreamRenderer::DrawToTexture() {
         );
         mCam->SetTargetTex(nullptr);
         RndMat *curWork = TheShaderMgr.GetWork();
-        curWork->SetTexWrap(BaseMaterial::kClamp);
-        curWork->SetBlend(BaseMaterial::kBlendSrc);
         curWork->SetZMode(BaseMaterial::kDisable);
+        curWork->SetBlend(BaseMaterial::kBlendSrc);
+        curWork->SetTexWrap(BaseMaterial::kClamp);
 
         for (int i = 0; i < mNumBlurs; i++) {
-            RndTex *blur = i & 1 ? mBlurRT[1] : mBlurRT[0];
-            RndTex *otherBlur = i & 1 ? mBlurRT[0] : mBlurRT[1];
+            bool odd = i & 1;
+            RndTex *blur = odd ? mBlurRT[1] : mBlurRT[0];
+            RndTex *otherBlur = odd ? mBlurRT[0] : mBlurRT[1];
+            if (mNumBlurs - 1 == i) {
+                otherBlur = mOutputTexture;
+            }
             otherBlur->MakeDrawTarget();
             curWork->SetDiffuseTex(blur);
             float w = otherBlur->Width();
             float h = otherBlur->Height();
             Hmx::Rect r(0, 0, w, h);
             if (lagTex) {
-                SetBloomBlurWeights(i & 1, w, h);
+                SetBloomBlurWeights(odd, w, h);
                 TheNgRnd.DrawRect(r, curWork, kBlurShader, Hmx::Color(), nullptr, nullptr);
                 TheShaderMgr.SetNumTaps(1);
             }
             otherBlur->FinishDrawTarget();
         }
         if (mLagPrimaryTexture) {
-            RndTex *streamTex = cam->GetStreamTex((LiveCameraInput::BufferType)stream1);
+            RndTex *streamTex = cam->GetStreamTex(buf);
             if (streamTex) {
-                void *bufferData =
-                    cam->StreamBufferData((LiveCameraInput::BufferType)stream1);
+                void *bufferData = cam->StreamBufferData(buf);
                 if (bufferData) {
                     void *v260 = nullptr;
-                    mLaggedPingPong = !mLaggedPingPong;
-                    mLaggedPrimaryTexture[mLaggedPingPong]->TexelsLock(v260);
+                    mLaggedPrimaryTexture[mLaggedPingPong = !mLaggedPingPong]->TexelsLock(
+                        v260
+                    );
+                    void *vtmp = v260;
                     void *v268 = nullptr;
                     streamTex->TexelsLock(v268);
-                    memcpy(v260, v268, 0x2D000);
+                    memcpy(vtmp, v268, 0x2D000);
                     streamTex->TexelsUnlock();
                     mLaggedPrimaryTexture[mLaggedPingPong]->TexelsUnlock();
                 }
@@ -806,5 +808,5 @@ void StreamRenderer::DrawToTexture() {
         }
         curCam->Select();
     }
-    TheDxRnd.SetShaderRegisterAlloc((DxRnd::RegisterAlloc)1);
+    TheDxRnd.SetShaderRegisterAlloc(DxRnd::kRegDefault);
 }
