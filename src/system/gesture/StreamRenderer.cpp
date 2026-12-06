@@ -522,23 +522,23 @@ void StreamRenderer::DrawToTexture() {
         return;
     TheDxRnd.SetShaderRegisterAlloc(DxRnd::kRegStream);
     LiveCameraInput *cam = TheGestureMgr->GetLiveCameraInput();
-    int stream = DisplayStreams[mDisplay];
+    unsigned int stream = DisplayStreams[mDisplay];
     bool stream1 = stream & 1;
     bool stream2 = (stream & 2) >> 1;
-    if (stream & 1 && !cam->DepthBufferPolled()) {
+    if (stream1 && !cam->DepthBufferPolled()) {
         cam->PollNewStream(LiveCameraInput::kBufferDepth);
     } else if (stream2 && !cam->ColorBufferPolled()) {
         cam->PollNewStream(LiveCameraInput::kBufferColor);
     }
     if (mForceDraw || (stream1 && cam->NewDepthBuffer())
         || (stream2 && cam->NewColorBuffer())) {
-        int indices[NUM_SKELETONS];
+        int playerIndexes[NUM_SKELETONS];
         if (mStaticColorIndexing) {
             for (int i = 0; i < NUM_SKELETONS; i++) {
-                indices[i] = 0;
+                playerIndexes[i] = i;
             }
         } else {
-            GetPlayerIndexes(indices);
+            GetPlayerIndexes(playerIndexes);
         }
         if (!CheckTexType(mOutputTexture)) {
             return;
@@ -552,12 +552,7 @@ void StreamRenderer::DrawToTexture() {
         } else {
             lagTex = cam->GetStreamTex((LiveCameraInput::BufferType)(stream1));
         }
-        RndTex *blurTex;
-        if (mNumBlurs) {
-            blurTex = mOutputTexture;
-        } else {
-            blurTex = mBlurRT[0];
-        }
+        RndTex *blurTex = mNumBlurs ? mOutputTexture.Ptr() : mBlurRT[0];
         RndCam *curCam = RndCam::Current();
         const RndTex *cam_tex = RndCam::Current()->TargetTex();
         if (cam_tex != nullptr) {
@@ -604,10 +599,28 @@ void StreamRenderer::DrawToTexture() {
         TheRenderState.SetTextureFilter(11, RndRenderState::kLinear, false);
         TheRenderState.SetTextureClamp(11, RndRenderState::kWrap);
 
-        TheShaderMgr.SetPConstant(PShaderConstant(0x40), mNobodyCol);
-        TheShaderMgr.SetPConstant(PShaderConstant(0x41), mPlayer1Col);
-        TheShaderMgr.SetPConstant(PShaderConstant(0x42), mPlayer2Col);
-        TheShaderMgr.SetPConstant(PShaderConstant(0x43), mPlayer3Col);
+        TheShaderMgr.SetPConstant(
+            PShaderConstant(0x40),
+            Vector4(mNobodyCol.red, mNobodyCol.green, mNobodyCol.blue, mNobodyCol.alpha)
+        );
+        TheShaderMgr.SetPConstant(
+            PShaderConstant(0x41),
+            Vector4(
+                mPlayer1Col.red, mPlayer1Col.green, mPlayer1Col.blue, mPlayer1Col.alpha
+            )
+        );
+        TheShaderMgr.SetPConstant(
+            PShaderConstant(0x42),
+            Vector4(
+                mPlayer2Col.red, mPlayer2Col.green, mPlayer2Col.blue, mPlayer2Col.alpha
+            )
+        );
+        TheShaderMgr.SetPConstant(
+            PShaderConstant(0x43),
+            Vector4(
+                mPlayer3Col.red, mPlayer3Col.green, mPlayer3Col.blue, mPlayer3Col.alpha
+            )
+        );
         TheShaderMgr.SetPConstant(
             PShaderConstant(0x44),
             Vector4(
@@ -618,15 +631,31 @@ void StreamRenderer::DrawToTexture() {
             )
         );
         TheShaderMgr.SetPConstant(
-            PShaderConstant(0x45), Vector4(indices[0], indices[1], indices[2], indices[3])
+            PShaderConstant(0x45),
+            Vector4(playerIndexes[0], playerIndexes[1], playerIndexes[2], playerIndexes[3])
         );
 
         if (shaderType == kPlayerDepthShell2Shader) {
-            TheShaderMgr.SetPConstant(PShaderConstant(0x46), mPlayer4Col);
-            TheShaderMgr.SetPConstant(PShaderConstant(0x47), mPlayer5Col);
-            TheShaderMgr.SetPConstant(PShaderConstant(0x48), mPlayer6Col);
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x49), Vector4(indices[4], indices[5], 0, 0)
+                PShaderConstant(0x46),
+                Vector4(
+                    mPlayer4Col.red, mPlayer4Col.green, mPlayer4Col.blue, mPlayer4Col.alpha
+                )
+            );
+            TheShaderMgr.SetPConstant(
+                PShaderConstant(0x47),
+                Vector4(
+                    mPlayer5Col.red, mPlayer5Col.green, mPlayer5Col.blue, mPlayer5Col.alpha
+                )
+            );
+            TheShaderMgr.SetPConstant(
+                PShaderConstant(0x48),
+                Vector4(
+                    mPlayer6Col.red, mPlayer6Col.green, mPlayer6Col.blue, mPlayer6Col.alpha
+                )
+            );
+            TheShaderMgr.SetPConstant(
+                PShaderConstant(0x49), Vector4(playerIndexes[4], playerIndexes[5], 0, 0)
             );
         }
         if (shaderType == kCrewPhotoShader) {
@@ -636,8 +665,24 @@ void StreamRenderer::DrawToTexture() {
                     gCrewPhotoEdgeIterations, gCrewPhotoEdgeOffset, TheTaskMgr.Beat(), 1
                 )
             );
-            TheShaderMgr.SetPConstant(PShaderConstant(0x47), gCrewPhotoHorizontalColor);
-            TheShaderMgr.SetPConstant(PShaderConstant(0x48), gCrewPhotoVerticalColor);
+            TheShaderMgr.SetPConstant(
+                PShaderConstant(0x47),
+                Vector4(
+                    gCrewPhotoHorizontalColor.red,
+                    gCrewPhotoHorizontalColor.green,
+                    gCrewPhotoHorizontalColor.blue,
+                    gCrewPhotoHorizontalColor.alpha
+                )
+            );
+            TheShaderMgr.SetPConstant(
+                PShaderConstant(0x48),
+                Vector4(
+                    gCrewPhotoVerticalColor.red,
+                    gCrewPhotoVerticalColor.green,
+                    gCrewPhotoVerticalColor.blue,
+                    gCrewPhotoVerticalColor.alpha
+                )
+            );
             TheShaderMgr.SetPConstant(
                 PShaderConstant(0x49),
                 Vector4(
@@ -645,29 +690,71 @@ void StreamRenderer::DrawToTexture() {
                 )
             );
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x4A), gCrewPhotoBackgroundBrightness
+                PShaderConstant(0x4A),
+                Vector4(
+                    gCrewPhotoBackgroundBrightness,
+                    gCrewPhotoBackgroundBrightness,
+                    gCrewPhotoBackgroundBrightness,
+                    gCrewPhotoBackgroundBrightness
+                )
             );
             TheShaderMgr.SetPConstant(
                 PShaderConstant(0x4B), gCrewPhotoPlayersDetected0123
             );
             TheShaderMgr.SetPConstant(PShaderConstant(0x4C), gCrewPhotoPlayersDetected45);
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x4D), Vector4(gCrewPhotoPlayerCenter[0], 1)
+                PShaderConstant(0x4D),
+                Vector4(
+                    gCrewPhotoPlayerCenter[0].x,
+                    gCrewPhotoPlayerCenter[0].y,
+                    gCrewPhotoPlayerCenter[0].z,
+                    1
+                )
             );
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x4E), Vector4(gCrewPhotoPlayerCenter[1], 1)
+                PShaderConstant(0x4E),
+                Vector4(
+                    gCrewPhotoPlayerCenter[1].x,
+                    gCrewPhotoPlayerCenter[1].y,
+                    gCrewPhotoPlayerCenter[1].z,
+                    1
+                )
             );
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x4F), Vector4(gCrewPhotoPlayerCenter[2], 1)
+                PShaderConstant(0x4F),
+                Vector4(
+                    gCrewPhotoPlayerCenter[2].x,
+                    gCrewPhotoPlayerCenter[2].y,
+                    gCrewPhotoPlayerCenter[2].z,
+                    1
+                )
             );
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x50), Vector4(gCrewPhotoPlayerCenter[3], 1)
+                PShaderConstant(0x50),
+                Vector4(
+                    gCrewPhotoPlayerCenter[3].x,
+                    gCrewPhotoPlayerCenter[3].y,
+                    gCrewPhotoPlayerCenter[3].z,
+                    1
+                )
             );
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x51), Vector4(gCrewPhotoPlayerCenter[4], 1)
+                PShaderConstant(0x51),
+                Vector4(
+                    gCrewPhotoPlayerCenter[4].x,
+                    gCrewPhotoPlayerCenter[4].y,
+                    gCrewPhotoPlayerCenter[4].z,
+                    1
+                )
             );
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x52), Vector4(gCrewPhotoPlayerCenter[5], 1)
+                PShaderConstant(0x52),
+                Vector4(
+                    gCrewPhotoPlayerCenter[5].x,
+                    gCrewPhotoPlayerCenter[5].y,
+                    gCrewPhotoPlayerCenter[5].z,
+                    1
+                )
             );
         }
 
