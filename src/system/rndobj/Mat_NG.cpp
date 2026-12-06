@@ -143,57 +143,54 @@ void NgMat::SetupAmbient() {
     } else {
         color.Set(1, 1, 1, 1);
     }
-    TheShaderMgr.SetVConstant(
-        kVShader_AmbientCol, Vector4(color.red, color.green, color.blue, color.alpha)
-    );
-    TheShaderMgr.SetPConstant(
-        kPShader_AmbientCol, Vector4(color.red, color.green, color.blue, color.alpha)
-    );
+    TheShaderMgr.SetVConstant(kVShader_AmbientCol, color);
+    TheShaderMgr.SetPConstant(kPShader_AmbientCol, color);
 }
 
 void NgMat::SetRegularShaderConst(bool b1) {
     if (mEmissiveMap || mIntensify || AllowHDR()) {
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)5,
+            kPShader_Multipliers,
             Vector4(mEmissiveMultiplier, (float)(mIntensify + 1), mBloomMultiplier, 0)
         );
     }
     if (mNormalMap) {
-        TheShaderMgr.SetPConstant((PShaderConstant)1, mNormalMap);
-        float val = 1 - mDeNormal;
-        TheShaderMgr.SetPConstant((PShaderConstant)0xE, Vector4(val, val, val, val));
-        TheRenderState.SetTextureFilter(1, RndRenderState::kLinear, false);
+        TheShaderMgr.SetPConstant(kPShader_NormalMap, mNormalMap);
+        TheShaderMgr.SetPConstant(kPShader_DeNormal, 1 - mDeNormal);
+        TheRenderState.SetTextureFilter(
+            kPShader_NormalMap, RndRenderState::kLinear, false
+        );
     }
     if (mNormDetail) {
-        TheShaderMgr.SetPConstant((PShaderConstant)0xE, mNormDetail);
-        TheRenderState.SetTextureFilter(0xE, RndRenderState::kLinear, false);
-        TheRenderState.SetTextureClamp(0xE, RndRenderState::kWrap);
+        TheShaderMgr.SetPConstant(kPShader_NormDetail, mNormDetail);
+        TheRenderState.SetTextureFilter(
+            kPShader_NormDetail, RndRenderState::kLinear, false
+        );
+        TheRenderState.SetTextureClamp(kPShader_NormDetail, RndRenderState::kWrap);
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)0x6A, Vector4(mNormDetailStrength, mNormDetailTile, 1, 1)
+            kPShader_Normal2Parm, Vector4(mNormDetailStrength, mNormDetailTile, 1, 1)
         );
     }
     if (mEmissiveMap) {
-        TheShaderMgr.SetPConstant((PShaderConstant)3, mEmissiveMap);
+        TheShaderMgr.SetPConstant(kPShader_GlowMap, mEmissiveMap);
     }
     Hmx::Color color = mColor;
     if (mBlend == kPreMultAlpha) {
         PreMultiplyAlpha(color);
     }
-    TheShaderMgr.SetVConstant(
-        (VShaderConstant)0, Vector4(color.red, color.green, color.blue, color.alpha)
-    );
-    TheShaderMgr.SetPConstant(
-        (PShaderConstant)0, Vector4(color.red, color.green, color.blue, color.alpha)
-    );
-    TheShaderMgr.SetPConstant((PShaderConstant)0, mDiffuseTex);
-    TheShaderMgr.SetPConstant((PShaderConstant)6, mDiffuseTex2);
+    TheShaderMgr.SetVConstant(kVShader_DiffuseCol, color);
+    TheShaderMgr.SetPConstant(kPShader_DiffuseCol, color);
+    TheShaderMgr.SetPConstant(kPShader_DiffuseMap, mDiffuseTex);
+    TheShaderMgr.SetPConstant(kPShader_DiffuseMap2, mDiffuseTex2);
     TheRenderState.SetTextureFilter(
-        0, RndRenderState::kLinear, mPerfSettings.GetPS3ForceTrilinear()
+        kPShader_DiffuseMap, RndRenderState::kLinear, mPerfSettings.GetPS3ForceTrilinear()
     );
     TheRenderState.SetTextureFilter(
-        6, RndRenderState::kLinear, mPerfSettings.GetPS3ForceTrilinear()
+        kPShader_DiffuseMap2,
+        RndRenderState::kLinear,
+        mPerfSettings.GetPS3ForceTrilinear()
     );
-    TheShaderMgr.SetPConstant((PShaderConstant)0xF, mTexelOffsets);
+    TheShaderMgr.SetPConstant(kPShader_TexelOffset, mTexelOffsets);
 
     Hmx::Color specularColor = mSpecular;
     Hmx::Color specularColor2 = mSpecularSecondary;
@@ -205,96 +202,68 @@ void NgMat::SetRegularShaderConst(bool b1) {
         Multiply(specularColor2, 0.4f, specularColor2);
     }
 
-    TheShaderMgr.SetVConstant(
-        (VShaderConstant)2,
-        Vector4(
-            specularColor.red, specularColor.green, specularColor.blue, specularColor.alpha
-        )
-    );
-    TheShaderMgr.SetPConstant(
-        (PShaderConstant)2,
-        Vector4(
-            specularColor.red, specularColor.green, specularColor.blue, specularColor.alpha
-        )
-    );
+    TheShaderMgr.SetVConstant(kVShader_SpecularCol, specularColor);
+    TheShaderMgr.SetPConstant(kPShader_SpecularCol, specularColor);
     if (mSpecularMap) {
-        TheShaderMgr.SetPConstant((PShaderConstant)2, mSpecularMap);
-        TheRenderState.SetTextureFilter(2, RndRenderState::kLinear, false);
+        TheShaderMgr.SetPConstant(kPShader_SpecularMap, mSpecularMap);
+        TheRenderState.SetTextureFilter(
+            kPShader_SpecularMap, RndRenderState::kLinear, false
+        );
     }
     Hmx::Color rimColor = mRimColor;
-    rimColor.alpha = Max(rimColor.alpha, 0.5f);
-    TheShaderMgr.SetVConstant(
-        (VShaderConstant)0x3D,
-        Vector4(rimColor.red, rimColor.green, rimColor.blue, rimColor.alpha)
-    );
-    TheShaderMgr.SetPConstant(
-        (PShaderConstant)0x3D,
-        Vector4(rimColor.red, rimColor.green, rimColor.blue, rimColor.alpha)
-    );
+    MaxEq(rimColor.alpha, 0.5f);
+    TheShaderMgr.SetVConstant(kVShader_RimCol, rimColor);
+    TheShaderMgr.SetPConstant(kPShader_RimCol, rimColor);
     if (mRimMap) {
-        TheShaderMgr.SetPConstant((PShaderConstant)0xF, mRimMap);
-        TheRenderState.SetTextureFilter(0xF, RndRenderState::kLinear, false);
+        TheShaderMgr.SetPConstant(kPShader_RimMap, mRimMap);
+        TheRenderState.SetTextureFilter(kPShader_RimMap, RndRenderState::kLinear, false);
     }
     if (mFlags != kColorModNone) {
+        // regswap here
         for (int i = 0; i < kColorModNum; i++) {
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)(0x83 + i),
-                Vector4(
-                    mColorMod[i].red,
-                    mColorMod[i].green,
-                    mColorMod[i].blue,
-                    mColorMod[i].alpha
-                )
+                (PShaderConstant)(kPShader_ColorMod + i), mColorMod[i]
             );
         }
     }
     if (mEnvironMap) {
-        TheShaderMgr.SetPConstant((PShaderConstant)4, mEnvironMap);
-        TheRenderState.SetTextureFilter(4, RndRenderState::kLinear, false);
+        TheShaderMgr.SetPConstant(kPShader_EnvironMap, mEnvironMap);
+        TheRenderState.SetTextureFilter(
+            kPShader_EnvironMap, RndRenderState::kLinear, false
+        );
     }
     if (mShaderVariation != kShaderVariation_None) {
-        TheShaderMgr.SetVConstant(
-            (VShaderConstant)0x13,
-            Vector4(
-                specularColor2.red,
-                specularColor2.green,
-                specularColor2.blue,
-                specularColor2.alpha
-            )
-        );
-        TheShaderMgr.SetPConstant(
-            (PShaderConstant)0x13,
-            Vector4(
-                specularColor2.red,
-                specularColor2.green,
-                specularColor2.blue,
-                specularColor2.alpha
-            )
-        );
+        TheShaderMgr.SetVConstant(kVShader_SpecularColor2, specularColor2);
+        TheShaderMgr.SetPConstant(kPShader_SpecularColor2, specularColor2);
         float y = 1 / (mWorldProjectionEndBlend - mWorldProjectionStartBlend);
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)0xDC,
+            kPShader_WorldProjection,
             Vector4(mWorldProjectionTile, y, -(mWorldProjectionStartBlend * y), 0)
         );
     }
-    TheShaderMgr.SetVConstant((VShaderConstant)0x14, mCachedXfm);
+    TheShaderMgr.SetVConstant(kVShader_TexCoord, mCachedXfm);
     if (mAnisotropy > 0) {
-        TheShaderMgr.SetPConstant((PShaderConstant)0xD, Vector4(mAnisotropy, 0, 0, 1));
+        TheShaderMgr.SetPConstant(kPShader_Anisotropy, Vector4(mAnisotropy, 0, 0, 1));
     }
     if (GetRefractEnabled(false)) {
         RndTex *refractMap = GetRefractNormalMap();
         RndTex *frameTex = TheRnd.GetCurrentFrameTex(TheHiResScreen.Active());
         if (refractMap && frameTex) {
-            TheShaderMgr.SetPConstant((PShaderConstant)1, refractMap);
-            TheRenderState.SetTextureFilter(1, RndRenderState::kLinear, false);
-            TheRenderState.SetTextureClamp(1, sTexWrapClampModes[mTexWrap]);
-            TheShaderMgr.SetPConstant((PShaderConstant)6, frameTex);
-            TheRenderState.SetTextureFilter(6, RndRenderState::kLinear, false);
-            TheRenderState.SetTextureClamp(6, RndRenderState::kClamp);
-            float strength = GetRefractStrength();
-            TheShaderMgr.SetPConstant(
-                (PShaderConstant)0x77, Vector4(strength, strength, strength, strength)
+            TheShaderMgr.SetPConstant(kPShader_RefractionMap, refractMap);
+            TheRenderState.SetTextureFilter(
+                kPShader_RefractionMap, RndRenderState::kLinear, false
             );
+            TheRenderState.SetTextureClamp(
+                kPShader_RefractionMap, sTexWrapClampModes[mTexWrap]
+            );
+            TheShaderMgr.SetPConstant(kPShader_FocalBlurHiRes, frameTex);
+            TheRenderState.SetTextureFilter(
+                kPShader_FocalBlurHiRes, RndRenderState::kLinear, false
+            );
+            TheRenderState.SetTextureClamp(
+                kPShader_FocalBlurHiRes, RndRenderState::kClamp
+            );
+            TheShaderMgr.SetPConstant(kPShader_RefractParams, GetRefractStrength());
         }
     }
 }
@@ -421,11 +390,7 @@ void NgMat::RefreshState() {
     Transform tf160;
     switch (mTexGen) {
     case kNone:
-        mCachedXfm.Zero();
-        mCachedXfm.m[3].w = 1;
-        mCachedXfm.m[2].z = 1;
-        mCachedXfm.m[1].y = 1;
-        mCachedXfm.m[0].x = 1;
+        mCachedXfm.Identity();
         break;
     case kXfm:
     case kXfmOrigin: {

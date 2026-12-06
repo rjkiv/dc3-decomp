@@ -520,25 +520,25 @@ void StreamRenderer::DrawToTexture() {
     }
     if (mOutputTexture == nullptr)
         return;
-    TheDxRnd.SetShaderRegisterAlloc(static_cast<DxRnd::RegisterAlloc>(3));
+    TheDxRnd.SetShaderRegisterAlloc(DxRnd::kRegStream);
     LiveCameraInput *cam = TheGestureMgr->GetLiveCameraInput();
-    int stream = DisplayStreams[mDisplay];
+    unsigned int stream = DisplayStreams[mDisplay];
     bool stream1 = stream & 1;
     bool stream2 = (stream & 2) >> 1;
-    if (stream & 1 && !cam->DepthBufferPolled()) {
+    if (stream1 && !cam->DepthBufferPolled()) {
         cam->PollNewStream(LiveCameraInput::kBufferDepth);
     } else if (stream2 && !cam->ColorBufferPolled()) {
         cam->PollNewStream(LiveCameraInput::kBufferColor);
     }
     if (mForceDraw || (stream1 && cam->NewDepthBuffer())
         || (stream2 && cam->NewColorBuffer())) {
-        int indices[NUM_SKELETONS];
+        int playerIndexes[NUM_SKELETONS];
         if (mStaticColorIndexing) {
             for (int i = 0; i < NUM_SKELETONS; i++) {
-                indices[i] = 0;
+                playerIndexes[i] = i;
             }
         } else {
-            GetPlayerIndexes(indices);
+            GetPlayerIndexes(playerIndexes);
         }
         if (!CheckTexType(mOutputTexture)) {
             return;
@@ -546,18 +546,10 @@ void StreamRenderer::DrawToTexture() {
 
         RndMat *work = SetUpWorkingMat();
         ShaderType shaderType = GetShaderType();
-        RndTex *lagTex;
-        if (mLagPrimaryTexture) {
-            lagTex = mLaggedPrimaryTexture[mLaggedPingPong];
-        } else {
-            lagTex = cam->GetStreamTex((LiveCameraInput::BufferType)(stream1));
-        }
-        RndTex *blurTex;
-        if (mNumBlurs) {
-            blurTex = mOutputTexture;
-        } else {
-            blurTex = mBlurRT[0];
-        }
+        LiveCameraInput::BufferType buf = (LiveCameraInput::BufferType)(stream1 != 0);
+        RndTex *lagTex = mLagPrimaryTexture ? mLaggedPrimaryTexture[mLaggedPingPong]
+                                            : cam->GetStreamTex(buf);
+        RndTex *blurTex = mNumBlurs ? mBlurRT[0] : mOutputTexture.Ptr();
         RndCam *curCam = RndCam::Current();
         const RndTex *cam_tex = RndCam::Current()->TargetTex();
         if (cam_tex != nullptr) {
@@ -574,33 +566,33 @@ void StreamRenderer::DrawToTexture() {
         if (mDisplay == kStreamPlayerGreenscreen
             || mDisplay == kStreamPlayerDepthGreenscreen
             || mDisplay == kStreamCrewPhoto) {
-            work->SetNormalMap(cam->GetStreamTex((LiveCameraInput::BufferType)0));
+            work->SetNormalMap(cam->GetStreamTex(LiveCameraInput::kBufferColor));
         }
 
         TheRenderState.SetTextureFilter(0, RndRenderState::kPoint, false);
         TheRenderState.SetTextureClamp(0, RndRenderState::kClamp);
+
         TheShaderMgr.SetPConstant(
             PShaderConstant(10), SetPaletteTexture(mPlayer1Palette, mDisplay)
         );
-
         TheRenderState.SetTextureFilter(10, RndRenderState::kLinear, false);
         TheRenderState.SetTextureClamp(10, RndRenderState::kWrap);
+
         TheShaderMgr.SetPConstant(
             PShaderConstant(12), SetPaletteTexture(mPlayer2Palette, mDisplay)
         );
-
         TheRenderState.SetTextureFilter(12, RndRenderState::kLinear, false);
         TheRenderState.SetTextureClamp(12, RndRenderState::kWrap);
+
         TheShaderMgr.SetPConstant(
             PShaderConstant(14), SetPaletteTexture(mPlayerOtherPalette, mDisplay)
         );
-
         TheRenderState.SetTextureFilter(14, RndRenderState::kLinear, false);
         TheRenderState.SetTextureClamp(14, RndRenderState::kWrap);
+
         TheShaderMgr.SetPConstant(
             PShaderConstant(11), SetPaletteTexture(mPlayerOtherPalette, mDisplay)
         );
-
         TheRenderState.SetTextureFilter(11, RndRenderState::kLinear, false);
         TheRenderState.SetTextureClamp(11, RndRenderState::kWrap);
 
@@ -636,7 +628,8 @@ void StreamRenderer::DrawToTexture() {
             )
         );
         TheShaderMgr.SetPConstant(
-            PShaderConstant(0x45), Vector4(indices[0], indices[1], indices[2], indices[3])
+            PShaderConstant(0x45),
+            Vector4(playerIndexes[0], playerIndexes[1], playerIndexes[2], playerIndexes[3])
         );
 
         if (shaderType == kPlayerDepthShell2Shader) {
@@ -659,7 +652,7 @@ void StreamRenderer::DrawToTexture() {
                 )
             );
             TheShaderMgr.SetPConstant(
-                PShaderConstant(0x49), Vector4(indices[4], indices[5], 0, 0)
+                PShaderConstant(0x49), Vector4(playerIndexes[4], playerIndexes[5], 0, 0)
             );
         }
         if (shaderType == kCrewPhotoShader) {
@@ -772,37 +765,42 @@ void StreamRenderer::DrawToTexture() {
         );
         mCam->SetTargetTex(nullptr);
         RndMat *curWork = TheShaderMgr.GetWork();
-        curWork->SetTexWrap(BaseMaterial::kClamp);
-        curWork->SetBlend(BaseMaterial::kBlendSrc);
         curWork->SetZMode(BaseMaterial::kDisable);
+        curWork->SetBlend(BaseMaterial::kBlendSrc);
+        curWork->SetTexWrap(BaseMaterial::kClamp);
 
         for (int i = 0; i < mNumBlurs; i++) {
-            RndTex *blur = i & 1 ? mBlurRT[1] : mBlurRT[0];
-            RndTex *otherBlur = i & 1 ? mBlurRT[0] : mBlurRT[1];
+            bool odd = i & 1;
+            RndTex *blur = odd ? mBlurRT[1] : mBlurRT[0];
+            RndTex *otherBlur = odd ? mBlurRT[0] : mBlurRT[1];
+            if (mNumBlurs - 1 == i) {
+                otherBlur = mOutputTexture;
+            }
             otherBlur->MakeDrawTarget();
             curWork->SetDiffuseTex(blur);
             float w = otherBlur->Width();
             float h = otherBlur->Height();
             Hmx::Rect r(0, 0, w, h);
             if (lagTex) {
-                SetBloomBlurWeights(i & 1, w, h);
+                SetBloomBlurWeights(odd, w, h);
                 TheNgRnd.DrawRect(r, curWork, kBlurShader, Hmx::Color(), nullptr, nullptr);
                 TheShaderMgr.SetNumTaps(1);
             }
             otherBlur->FinishDrawTarget();
         }
         if (mLagPrimaryTexture) {
-            RndTex *streamTex = cam->GetStreamTex((LiveCameraInput::BufferType)stream1);
+            RndTex *streamTex = cam->GetStreamTex(buf);
             if (streamTex) {
-                void *bufferData =
-                    cam->StreamBufferData((LiveCameraInput::BufferType)stream1);
+                void *bufferData = cam->StreamBufferData(buf);
                 if (bufferData) {
                     void *v260 = nullptr;
-                    mLaggedPingPong = !mLaggedPingPong;
-                    mLaggedPrimaryTexture[mLaggedPingPong]->TexelsLock(v260);
+                    mLaggedPrimaryTexture[mLaggedPingPong = !mLaggedPingPong]->TexelsLock(
+                        v260
+                    );
+                    void *vtmp = v260;
                     void *v268 = nullptr;
                     streamTex->TexelsLock(v268);
-                    memcpy(v260, v268, 0x2D000);
+                    memcpy(vtmp, v268, 0x2D000);
                     streamTex->TexelsUnlock();
                     mLaggedPrimaryTexture[mLaggedPingPong]->TexelsUnlock();
                 }
@@ -810,5 +808,5 @@ void StreamRenderer::DrawToTexture() {
         }
         curCam->Select();
     }
-    TheDxRnd.SetShaderRegisterAlloc((DxRnd::RegisterAlloc)1);
+    TheDxRnd.SetShaderRegisterAlloc(DxRnd::kRegDefault);
 }

@@ -92,12 +92,11 @@ void NgLight::BlurShadowRT() {
         static const float sFloats[] = { 0.1f, 0.25f, 0.3f, 0.25f, 0.1f };
         for (int j = 0; j < DIM(sFloats); j++) {
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)(0x8A + j),
+                (PShaderConstant)(kPShader_BlurSampleOffsets + j),
                 Vector4((float)(j - 2) * invw * f13, (float)(j - 2) * invh * f12, 1, 1)
             );
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)(0x9A + j),
-                Vector4(sFloats[j], sFloats[j], sFloats[j], sFloats[j])
+                (PShaderConstant)(kPShader_BlurSampleWeights + j), sFloats[j]
             );
         }
         TheRenderState.SetTextureFilter(0, RndRenderState::kLinear, false);
@@ -201,8 +200,8 @@ void NgLight::SetShadowTransforms() {
     Hmx::Matrix4 mtxb0 = tf170 * mtx4;
     Transform tff0;
     Invert(tf170, tff0);
-    TheShaderMgr.SetVConstant((VShaderConstant)4, mtxb0);
-    TheShaderMgr.SetVConstant((VShaderConstant)0x10, Hmx::Matrix4(tff0));
+    TheShaderMgr.SetVConstant(kVShader_ViewProj, mtxb0);
+    TheShaderMgr.SetVConstant(kVShader_Camera, tff0);
 }
 
 bool NgLight::SphereConeTest(const Vector3 &v1, float f2) {

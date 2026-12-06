@@ -103,14 +103,14 @@ void NgPostProc::SetBloomColor() {
     const float max = Max(1.0f, mBloomThreshold);
     const float inverse = 1.0f / max;
     const Vector4 bloom(0.3f * inverse, 0.59f * inverse, 0.11f * inverse, 1.0f / inverse);
-    TheShaderMgr.SetPConstant((PShaderConstant)7, bloom);
+    TheShaderMgr.SetPConstant(kPShader_BloomColor, bloom);
 }
 
 void NgPostProc::CheckGradientMap() {
     if (DoGradientMap()) {
         Vector4 vec(mGradMapDepthStart, mGradMapDepthEnd, mGradMapIndex, mGradMapOpacity);
-        TheShaderMgr.SetPConstant((PShaderConstant)3, mGradientMap.Ptr());
-        TheShaderMgr.SetPConstant((PShaderConstant)118, vec);
+        TheShaderMgr.SetPConstant(kPShader_GradientMap, mGradientMap.Ptr());
+        TheShaderMgr.SetPConstant(kPShader_GradientMapParams, vec);
         TheShaderMgr.SetPostGradientMap(mGradientMap.Ptr());
     }
 }
@@ -123,7 +123,7 @@ void NgPostProc::CheckVignette() {
             mVignetteColor.blue,
             mVignetteIntensity
         );
-        TheShaderMgr.SetPConstant((PShaderConstant)123, vec);
+        TheShaderMgr.SetPConstant(kPShader_VignetteParams, vec);
         TheShaderMgr.SetPostVignette(true);
     }
 }
@@ -137,15 +137,15 @@ void NgPostProc::CheckMotionBlur() {
             mMotionBlurBlendWeight.blue * blend,
             mMotionBlurBlendWeight.alpha
         );
-        TheShaderMgr.SetPConstant((PShaderConstant)105, vec);
+        TheShaderMgr.SetPConstant(kPShader_MotionBlurParams, vec);
         TheShaderMgr.SetPostMotionBlur(true);
     }
 }
 
 void NgPostProc::CheckBlendPrevious() {
-    Vector4 vec(mBlendVec.x, mBlendVec.y, mBlendVec.z, 0.0f);
-    TheShaderMgr.SetPConstant((PShaderConstant)125, vec);
+    TheShaderMgr.SetPConstant(kPShader_PreviousSelect, mBlendVec, 0);
 }
+
 void NgPostProc::DoVelocity() {
     TheShaderMgr.SetPostVelocity(false);
     if (mMotionBlurVelocity != false && TheHiResScreen.Active() == false) {
@@ -154,13 +154,9 @@ void NgPostProc::DoVelocity() {
         );
         if (flag) {
             TheShaderMgr.SetPostVelocity(true);
-            Vector4 vec(
-                RndVelocityBuffer::Singleton().GetIntensity(),
-                RndVelocityBuffer::Singleton().GetIntensity(),
-                RndVelocityBuffer::Singleton().GetIntensity(),
-                RndVelocityBuffer::Singleton().GetIntensity()
+            TheShaderMgr.SetPConstant(
+                kPShader_VelocityIntenity, RndVelocityBuffer::Singleton().GetIntensity()
             );
-            TheShaderMgr.SetPConstant((PShaderConstant)122, vec);
         }
     }
     if (!mMotionBlurObjects.empty())
@@ -171,23 +167,28 @@ void NgPostProc::CheckNoise() {
     bool flag = mNoiseIntensity && mNoiseMap;
     if (flag) {
         if (!mNoiseStationary) {
-            Vector4 v80(RandomFloat(), RandomFloat(), RandomFloat(), RandomFloat());
-            TheShaderMgr.SetPConstant((PShaderConstant)0x70, v80);
-            Vector4 v70(
-                mNoiseBaseScale.x, mNoiseBaseScale.y, mNoiseTopScale, mNoiseIntensity
+            TheShaderMgr.SetPConstant(
+                kPShader_NoisePhase,
+                Vector4(RandomFloat(), RandomFloat(), RandomFloat(), RandomFloat())
             );
-            TheShaderMgr.SetPConstant((PShaderConstant)0x71, v70);
+            TheShaderMgr.SetPConstant(
+                kPShader_NoiseScale,
+                Vector4(
+                    mNoiseBaseScale.x, mNoiseBaseScale.y, mNoiseTopScale, mNoiseIntensity
+                )
+            );
         } else {
-            Vector4 v60(mPhase.x, mPhase.y, mPhase.x, mPhase.y);
-
-            // Vector4 v60(unk22c, unk230, unk22c, unk230);
-            TheShaderMgr.SetPConstant((PShaderConstant)0x70, v60);
-            Vector4 v50(mNoiseBaseScale.x, mNoiseBaseScale.y, 1, mNoiseIntensity);
-            TheShaderMgr.SetPConstant((PShaderConstant)0x71, v50);
+            TheShaderMgr.SetPConstant(
+                kPShader_NoisePhase, Vector4(mPhase.x, mPhase.y, mPhase.x, mPhase.y)
+            );
+            TheShaderMgr.SetPConstant(
+                kPShader_NoiseScale,
+                Vector4(mNoiseBaseScale.x, mNoiseBaseScale.y, 1, mNoiseIntensity)
+            );
         }
-        TheShaderMgr.SetPConstant((PShaderConstant)0xD, mNoiseMap);
-        TheRenderState.SetTextureFilter(13, RndRenderState::kLinear, false);
-        TheRenderState.SetTextureClamp(13, RndRenderState::kWrap);
+        TheShaderMgr.SetPConstant(kPShader_NoiseMap, mNoiseMap);
+        TheRenderState.SetTextureFilter(kPShader_NoiseMap, RndRenderState::kLinear, false);
+        TheRenderState.SetTextureClamp(kPShader_NoiseMap, RndRenderState::kWrap);
     }
     TheShaderMgr.SetPostNoise(flag);
     TheShaderMgr.SetPostNoiseMidtone(flag ? mNoiseMidtone : false);
@@ -196,12 +197,12 @@ void NgPostProc::CheckNoise() {
 void NgPostProc::CheckHallOfTime() {
     if (HallOfTime() && !mFirstFrame) {
         Vector4 c1(mHallOfTimeRate, mHallOfTimeMix, 0.0f, 0.0f);
-        TheShaderMgr.SetPConstant((PShaderConstant)0x73, c1);
+        TheShaderMgr.SetPConstant(kPShader_HallOfTimeParams, c1);
 
         Vector4 c2(
             mHallOfTimeColor.red, mHallOfTimeColor.green, mHallOfTimeColor.blue, 1.0f
         );
-        TheShaderMgr.SetPConstant((PShaderConstant)0x74, c2);
+        TheShaderMgr.SetPConstant(kPShader_HallOfTimeColor, c2);
 
         TheShaderMgr.SetPostHallOfTime(mHallOfTimeType + 1);
     }
@@ -253,16 +254,16 @@ void NgPostProc::CheckPosterizeAndKaleidoscope() {
             v20.z = 1;
         }
     }
-    TheShaderMgr.SetPConstant((PShaderConstant)8, v30);
-    TheShaderMgr.SetPConstant((PShaderConstant)0x75, v20);
+    TheShaderMgr.SetPConstant(kPShader_PosterLevels, v30);
+    TheShaderMgr.SetPConstant(kPShader_KaleidoscopeParams, v20);
 }
 
 void NgPostProc::CheckHueConverge() {
     if (DoHueConverge()) {
-        Vector4 v30(
-            mHueTarget * 0.0027777778f + 0.5f, mHueFocus, mBlendAmount, mBrightnessPower
+        TheShaderMgr.SetPConstant(
+            kPShader_HueConvergeParams,
+            Vector4(mHueTarget / 360.0f + 0.5f, mHueFocus, mBlendAmount, mBrightnessPower)
         );
-        TheShaderMgr.SetPConstant((PShaderConstant)0xDE, v30);
         TheShaderMgr.SetPostHueConverge(mBlendAmount > 0);
     }
 }
@@ -283,11 +284,13 @@ void NgPostProc::CheckRefract() {
             mRefractAccumDistance.x + mRefractPanning.x,
             mRefractPanning.y + mRefractAccumDistance.y
         );
-        TheShaderMgr.SetPConstant((PShaderConstant)0x77, v50);
-        TheShaderMgr.SetPConstant((PShaderConstant)0x78, v40);
-        TheShaderMgr.SetPConstant((PShaderConstant)1, mRefractionMap);
-        TheRenderState.SetTextureFilter(1, RndRenderState::kLinear, false);
-        TheRenderState.SetTextureClamp(1, RndRenderState::kWrap);
+        TheShaderMgr.SetPConstant(kPShader_RefractParams, v50);
+        TheShaderMgr.SetPConstant(kPShader_RefractScaleOffset, v40);
+        TheShaderMgr.SetPConstant(kPShader_RefractionMap, mRefractionMap);
+        TheRenderState.SetTextureFilter(
+            kPShader_RefractionMap, RndRenderState::kLinear, false
+        );
+        TheRenderState.SetTextureClamp(kPShader_RefractionMap, RndRenderState::kWrap);
         TheShaderMgr.SetPostRefract(true);
     } else {
         mRefractAccumDistance.x = 0;
@@ -303,7 +306,7 @@ void NgPostProc::CheckChromaticAberration() {
             0,
             0
         );
-        TheShaderMgr.SetPConstant((PShaderConstant)0x79, v30);
+        TheShaderMgr.SetPConstant(kPShader_ChromaticAberration, v30);
         if (mChromaticSharpen) {
             TheShaderMgr.SetPostChromaticSharpen(true);
         } else {
@@ -320,7 +323,7 @@ void NgPostProc::ModulateColorXfm() {
         Scale(colorXfm.m.y, scale, colorXfm.m.y);
         Scale(colorXfm.m.z, scale, colorXfm.m.z);
     }
-    TheShaderMgr.SetPConstant4x3((PShaderConstant)0x5C, Hmx::Matrix4(colorXfm));
+    TheShaderMgr.SetPConstant4x3(kPShader_ColorXfm, colorXfm);
 }
 
 void Bloom_Downsample(ShaderType shader, RndTex *texSrc, RndTex *texDst) {
@@ -335,7 +338,7 @@ void Bloom_Downsample(ShaderType shader, RndTex *texSrc, RndTex *texDst) {
     work->SetZMode(BaseMaterial::kDisable);
     work->SetTexWrap(BaseMaterial::kClamp);
     texDst->MakeDrawTarget();
-    TheShaderMgr.SetPConstant((PShaderConstant)7, texSrc);
+    TheShaderMgr.SetPConstant(kPShader_BloomSource, texSrc);
     work->SetDiffuseTex(texSrc);
 
     Hmx::Rect r(0, 0, texDst->Width(), texDst->Height());
@@ -443,24 +446,32 @@ void NgPostProc::DoBloom() {
                 TheDebug.SetReflect(r);
             }
         }
-        TheShaderMgr.SetPConstant((PShaderConstant)6, vc0);
+        TheShaderMgr.SetPConstant(kPShader_BloomIntensity, vc0);
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)7, TheRnd.GetDefaultTex(Rnd::kDefaultTex_Black)
+            kPShader_BloomMap0, TheRnd.GetDefaultTex(Rnd::kDefaultTex_Black)
         );
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)11, TheRnd.GetDefaultTex(Rnd::kDefaultTex_Black)
+            kPShader_BloomMap1, TheRnd.GetDefaultTex(Rnd::kDefaultTex_Black)
         );
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)15, TheRnd.GetDefaultTex(Rnd::kDefaultTex_Black)
+            kPShader_BloomMap2, TheRnd.GetDefaultTex(Rnd::kDefaultTex_Black)
         );
-        TheRenderState.SetTextureFilter(7, RndRenderState::kLinear, false);
-        TheRenderState.SetTextureClamp(7, RndRenderState::kClamp);
-        TheRenderState.SetTextureFilter(7, RndRenderState::kLinear, false);
-        TheRenderState.SetTextureClamp(7, RndRenderState::kClamp);
-        TheRenderState.SetTextureFilter(11, RndRenderState::kLinear, false);
-        TheRenderState.SetTextureClamp(11, RndRenderState::kClamp);
-        TheRenderState.SetTextureFilter(15, RndRenderState::kLinear, false);
-        TheRenderState.SetTextureClamp(15, RndRenderState::kClamp);
+        TheRenderState.SetTextureFilter(
+            kPShader_BloomMap0, RndRenderState::kLinear, false
+        );
+        TheRenderState.SetTextureClamp(kPShader_BloomMap0, RndRenderState::kClamp);
+        TheRenderState.SetTextureFilter(
+            kPShader_BloomMap0, RndRenderState::kLinear, false
+        );
+        TheRenderState.SetTextureClamp(kPShader_BloomMap0, RndRenderState::kClamp);
+        TheRenderState.SetTextureFilter(
+            kPShader_BloomMap1, RndRenderState::kLinear, false
+        );
+        TheRenderState.SetTextureClamp(kPShader_BloomMap1, RndRenderState::kClamp);
+        TheRenderState.SetTextureFilter(
+            kPShader_BloomMap2, RndRenderState::kLinear, false
+        );
+        TheRenderState.SetTextureClamp(kPShader_BloomMap2, RndRenderState::kClamp);
         RndTex *preProcessTex = TheNgRnd.PreProcessTexture();
         if (preProcessTex) {
             if (b1) {
@@ -470,7 +481,7 @@ void NgPostProc::DoBloom() {
                 Bloom_Blur(sBloom.GetTex(0, 0), sBloom.GetTex(0, 1), kBloomBlurStyle_Gaussian, kBloomBlurDirection_Vertical, 0, 0, 0);
                 Bloom_Blur(sBloom.GetTex(0, 1), sBloom.GetTex(0, 0), kBloomBlurStyle_Glare, kBloomBlurDirection_Horizontal, 0, 0, 0);
                 // clang-format on
-                TheShaderMgr.SetPConstant((PShaderConstant)7, sBloom.GetTex(0, 0));
+                TheShaderMgr.SetPConstant(kPShader_BloomMap0, sBloom.GetTex(0, 0));
             } else if (mBloomStreak && !mBloomGlare) {
                 Bloom_Downsample(kBloomShader, preProcessTex, sBloom.GetTex(0, 1));
                 // clang-format off
@@ -482,8 +493,8 @@ void NgPostProc::DoBloom() {
                 Bloom_Blur(sBloom.GetTex(1, 0), sBloom.GetTex(1, 1), kBloomBlurStyle_Streak, kBloomBlurDirection_Vertical, 1, mBloomStreakAtten, mBloomStreakAngle);
                 Bloom_Blur(sBloom.GetTex(1, 1), sBloom.GetTex(1, 0), kBloomBlurStyle_Streak, kBloomBlurDirection_Vertical, 2, mBloomStreakAtten, mBloomStreakAngle);
                 // clang-format on
-                TheShaderMgr.SetPConstant((PShaderConstant)7, sBloom.GetTex(0, 0));
-                TheShaderMgr.SetPConstant((PShaderConstant)11, sBloom.GetTex(1, 0));
+                TheShaderMgr.SetPConstant(kPShader_BloomMap0, sBloom.GetTex(0, 0));
+                TheShaderMgr.SetPConstant(kPShader_BloomMap1, sBloom.GetTex(1, 0));
             } else {
                 Bloom_Downsample(kBloomShader, preProcessTex, sBloom.GetTex(0, 0));
                 // clang-format off
@@ -496,9 +507,9 @@ void NgPostProc::DoBloom() {
                 Bloom_Blur(sBloom.GetTex(2, 0), sBloom.GetTex(2, 1), kBloomBlurStyle_Gaussian, kBloomBlurDirection_Horizontal, 0, 0, 0);
                 Bloom_Blur(sBloom.GetTex(2, 1), sBloom.GetTex(2, 0), kBloomBlurStyle_Gaussian, kBloomBlurDirection_Vertical, 0, 0, 0);
                 // clang-format on
-                TheShaderMgr.SetPConstant((PShaderConstant)7, sBloom.GetTex(0, 0));
-                TheShaderMgr.SetPConstant((PShaderConstant)11, sBloom.GetTex(1, 0));
-                TheShaderMgr.SetPConstant((PShaderConstant)15, sBloom.GetTex(2, 0));
+                TheShaderMgr.SetPConstant(kPShader_BloomMap0, sBloom.GetTex(0, 0));
+                TheShaderMgr.SetPConstant(kPShader_BloomMap1, sBloom.GetTex(1, 0));
+                TheShaderMgr.SetPConstant(kPShader_BloomMap2, sBloom.GetTex(2, 0));
             }
         }
     } else {

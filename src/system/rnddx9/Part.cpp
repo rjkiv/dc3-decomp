@@ -74,7 +74,7 @@ void DxParticleSys::DrawShowing() {
         bool constant_area = mConstantArea;
 
         TheShaderMgr.SetVConstant(
-            (VShaderConstant)0x31,
+            kVShader_ParticleRot,
             Vector4(
                 is_fancy ? 1.0f : 0.0f,
                 align_with_vel ? 1.0f : 0.0f,
@@ -83,7 +83,7 @@ void DxParticleSys::DrawShowing() {
             )
         );
         TheShaderMgr.SetVConstant(
-            (VShaderConstant)0x2f,
+            kVShader_ParticleRight,
             Vector4(
                 inv_rel_mtx.x.x,
                 inv_rel_mtx.x.y,
@@ -91,18 +91,12 @@ void DxParticleSys::DrawShowing() {
                 is_fancy && align_with_vel && constant_area && mPerspectiveStretch ? 0 : 1
             )
         );
+        TheShaderMgr.SetVConstant(kVShader_ParticleUp, inv_rel_mtx.z, 1);
         TheShaderMgr.SetVConstant(
-            (VShaderConstant)0x30,
-            Vector4(inv_rel_mtx.z.x, inv_rel_mtx.z.y, inv_rel_mtx.z.z, 1.0f)
-        );
-        TheShaderMgr.SetVConstant(
-            (VShaderConstant)0x32,
+            kVShader_ParticleTilesData,
             Vector4(mTilesAcross, mTilesDown, 1.0f / mTilesAcross, 1.0f / mTilesDown)
         );
-        float do_uv_anim = mAnimatedUVs ? 1.0f : 0.0f;
-        TheShaderMgr.SetVConstant(
-            (VShaderConstant)0x33, Vector4(do_uv_anim, do_uv_anim, do_uv_anim, do_uv_anim)
-        );
+        TheShaderMgr.SetVConstant(kVShader_kUVAnimParticle, mAnimatedUVs ? 1.0f : 0.0f);
         TheShaderMgr.SetTransform(mRelativeXfm);
         RndShader::SelectConfig(mMat, kParticlesShader, false);
         DrawParticles(particle_color);

@@ -240,14 +240,14 @@ void RndSpline::PrepareShader(float iYOffset, float iYPerCtrlPt) const {
             mEndCtrlPoint == -1 ? mPristineCtrlPoints.size() - 1 : mEndCtrlPoint;
         SyncDeformedCtrlPoints(startCtrlPt, endCtrlPt);
         MILO_ASSERT(((endCtrlPt - startCtrlPt) + 1) < kVShader_SplineMaxCtrlPoints, 0x1C1);
-        int shaderConstant = 0xAE;
+        int shaderConstant = kVShader_SplineCtrlPointStart;
         for (int i = startCtrlPt; i <= endCtrlPt; i++, shaderConstant += 4) {
             const CtrlPoint &pt = GetDeformedCtrlPoint(i);
             MILO_ASSERT(!pt.mDirtyConstants, 0x1CF);
-            TheShaderMgr.SetVConstant((VShaderConstant)(shaderConstant - 1), pt.mA);
-            TheShaderMgr.SetVConstant((VShaderConstant)(shaderConstant), pt.mB);
-            TheShaderMgr.SetVConstant((VShaderConstant)(shaderConstant + 1), pt.mC);
-            TheShaderMgr.SetVConstant((VShaderConstant)(shaderConstant + 2), pt.mD);
+            TheShaderMgr.SetVConstant((VShaderConstant)(shaderConstant), pt.mA);
+            TheShaderMgr.SetVConstant((VShaderConstant)(shaderConstant + 1), pt.mB);
+            TheShaderMgr.SetVConstant((VShaderConstant)(shaderConstant + 2), pt.mC);
+            TheShaderMgr.SetVConstant((VShaderConstant)(shaderConstant + 3), pt.mD);
         }
         TheShaderMgr.SetVConstant(
             kVShader_SplineParams,

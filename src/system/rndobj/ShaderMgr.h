@@ -1,6 +1,7 @@
 #pragma once
+#include "math/Color.h"
+#include "math/Geo.h"
 #include "math/Mtx.h"
-#include "obj/Object.h"
 #include "rndobj/Mat.h"
 #include "rndobj/ShaderOptions.h"
 #include <list>
@@ -59,6 +60,7 @@ enum VShaderConstant {
     kVShader_NumLights = 4,
     kVShader_ScreenOffset = 70,
     kVShader_Reserved1 = 79,
+    // 6 box light registers, starting at 80
     kVShader_BoxLightApprox = 80,
     kVShader_MultiMeshIndices = 86,
     kVShader_FogRange = 91,
@@ -127,6 +129,7 @@ enum PShaderConstant {
     kPShader_ScreenOffset = 70,
     kPShader_Reserved1 = 71,
     kPShader_Reserved2 = 79,
+    // 6 box light registers, starting at 80
     kPShader_BoxLightApprox = 80,
     kPShader_XSectionStrength = 86,
     kPShader_PlaneRight = 87,
@@ -162,6 +165,7 @@ enum PShaderConstant {
     kPShader_FogXfm = 128,
     kPShader_FogAmbient = 129,
     kPShader_ScreenSize = 130,
+    // 3 registers per color mod
     kPShader_ColorMod = 131,
     kPShader_ViewProj_Prev = 134,
     kPShader_BlurSampleOffsets = 138,
@@ -255,24 +259,48 @@ public:
     const float *GetCache() const { return mConstantCache; }
     void UpdateCache(const Transform &trans, int index);
 
-    // from the pdb
-    // void SetVConstant(VShaderConstant, Transform const &);
-    // void SetVConstant(VShaderConstant, Hmx::Rect const &);
-    // void SetVConstant(VShaderConstant, Vector3 const &, float);
+    void SetVConstant(VShaderConstant reg, const Transform &xfm) {
+        SetVConstant(reg, Hmx::Matrix4(xfm));
+    }
+    FORCEINLINE void SetVConstant(VShaderConstant reg, const Hmx::Rect &r) {
+        SetVConstant(reg, Vector4(r.x, r.y, r.w, r.h));
+    }
+    void SetVConstant(VShaderConstant reg, const Vector3 &v3, float w) {
+        SetVConstant(reg, Vector4(v3, w));
+    }
     // void SetVConstant(VShaderConstant, Vector3 const &);
-    // void SetVConstant(VShaderConstant, Hmx::Color const &);
-    // void SetVConstant(VShaderConstant, float);
-    // void SetVConstant(__int32, void *);
-    // void SetVConstant4x3(VShaderConstant, Transform const &);
-    // void SetPConstant(PShaderConstant, Transform const &);
-    // void SetPConstant(PShaderConstant, Hmx::Rect const &);
-    // void SetPConstant(PShaderConstant, Vector3 const &, float);
+    FORCEINLINE void SetVConstant(VShaderConstant reg, const Hmx::Color &c) {
+        SetVConstant(reg, Vector4(c.red, c.green, c.blue, c.alpha));
+    }
+    void SetVConstant(VShaderConstant reg, float val) {
+        SetVConstant(reg, Vector4(val, val, val, val));
+    }
+    // SetVConstant(__int32, void *);
+    void SetVConstant4x3(VShaderConstant reg, const Transform &xfm) {
+        SetVConstant4x3(reg, Hmx::Matrix4(xfm));
+    }
+
+    void SetPConstant(PShaderConstant reg, const Transform &xfm) {
+        SetPConstant(reg, Hmx::Matrix4(xfm));
+    }
+    FORCEINLINE void SetPConstant(PShaderConstant reg, const Hmx::Rect &r) {
+        SetPConstant(reg, Vector4(r.x, r.y, r.w, r.h));
+    }
+    void SetPConstant(PShaderConstant reg, const Vector3 &v3, float w) {
+        SetPConstant(reg, Vector4(v3, w));
+    }
     // void SetPConstant(PShaderConstant, Vector3 const &);
     // void SetPConstant(PShaderConstant, Vector2 const &);
-    // void SetPConstant(PShaderConstant, Hmx::Color const &);
-    // void SetPConstant(PShaderConstant, float);
+    FORCEINLINE void SetPConstant(PShaderConstant reg, const Hmx::Color &c) {
+        SetPConstant(reg, Vector4(c.red, c.green, c.blue, c.alpha));
+    }
+    void SetPConstant(PShaderConstant reg, float val) {
+        SetPConstant(reg, Vector4(val, val, val, val));
+    }
     // void SetPConstant(__int32, void *);
-    // void SetPConstant4x3(PShaderConstant, Transform const &);
+    void SetPConstant4x3(PShaderConstant reg, const Transform &xfm) {
+        SetPConstant4x3(reg, Hmx::Matrix4(xfm));
+    }
 
     void SetNumTaps(int taps) { mNumTaps = taps; }
     void SetForceCullMode(CullMode mode) { mCull = mode; }
