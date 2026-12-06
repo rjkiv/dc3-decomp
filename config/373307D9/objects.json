@@ -639,7 +639,7 @@
             "system/rndobj/Spline.cpp": "NonMatching",
             "system/rndobj/Tex.cpp": "Matching",
             "system/rndobj/TexBlendController.cpp": "Matching",
-            "system/rndobj/TexBlender.cpp": "NonMatching",
+            "system/rndobj/TexBlender.cpp": "Matching",
             "system/rndobj/TexProc.cpp": "Matching",
             "system/rndobj/TexRenderer.cpp": "NonMatching",
             "system/rndobj/Text.cpp": "NonMatching",

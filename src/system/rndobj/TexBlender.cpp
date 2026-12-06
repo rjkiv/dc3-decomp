@@ -127,7 +127,7 @@ void RndTexBlender::DrawShowing() {
                 mOutputTexture->Name()
             );
         } else {
-            if (0x40000 < mOutputTexture->Width() * mOutputTexture->Height()) {
+            if (512 * 512 < mOutputTexture->Height() * mOutputTexture->Width()) {
                 MILO_NOTIFY_ONCE(
                     "%s: \"%s\" is %d x %d, must be no larger than 512 x 512",
                     PathName(this),
