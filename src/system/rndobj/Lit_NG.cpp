@@ -201,8 +201,8 @@ void NgLight::SetShadowTransforms() {
     Hmx::Matrix4 mtxb0 = tf170 * mtx4;
     Transform tff0;
     Invert(tf170, tff0);
-    TheShaderMgr.SetVConstant((VShaderConstant)4, mtxb0);
-    TheShaderMgr.SetVConstant((VShaderConstant)0x10, Hmx::Matrix4(tff0));
+    TheShaderMgr.SetVConstant(kVShader_ViewProj, mtxb0);
+    TheShaderMgr.SetVConstant(kVShader_Camera, tff0);
 }
 
 bool NgLight::SphereConeTest(const Vector3 &v1, float f2) {

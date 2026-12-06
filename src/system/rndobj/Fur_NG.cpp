@@ -29,20 +29,19 @@ bool NgFur::Shell(int i1, RndMesh *mesh, RndMat *mat) const {
     } else {
         f3 = 0;
     }
-    Vector4 v90;
-    v90.x = mStretch * f4;
-    v90.y = mSlide * f3;
-    v90.z = mGravity * mStretch * f4;
-    v90.w = mGravity * mSlide * f3;
-    TheShaderMgr.SetVConstant((VShaderConstant)0x32, v90);
+    TheShaderMgr.SetVConstant(
+        kVShader_Stretch,
+        Vector4(
+            mStretch * f4, mSlide * f3, mGravity * mStretch * f4, mGravity * mSlide * f3
+        )
+    );
 
-    Hmx::Color v80;
-    Subtract(mEndTint, mBaseTint, v80);
-    Multiply(v80, f4, v80);
-    Add(mBaseTint, v80, v80);
-    TheShaderMgr.SetPConstant((PShaderConstant)0xC, v80.AsVector4());
+    Hmx::Color c80;
+    Subtract(mEndTint, mBaseTint, c80);
+    Multiply(c80, f4, c80);
+    Add(mBaseTint, c80, c80);
+    TheShaderMgr.SetPConstant(kPShader_FurTint, c80);
 
-    Vector4 v70;
     float exp = -(mShellOut * 0.7f - 1.0f);
     float x;
     if (i1 != 0) {
@@ -56,11 +55,7 @@ bool NgFur::Shell(int i1, RndMesh *mesh, RndMat *mat) const {
     } else {
         f4 = 1;
     }
-    v70.x = x;
-    v70.y = f4;
-    v70.z = 0;
-    v70.w = 0;
-    TheShaderMgr.SetVConstant((VShaderConstant)0x33, v70);
+    TheShaderMgr.SetVConstant(kVShader_Shell, Vector4(x, f4, 0, 0));
 
     exp = mAlphaFalloff * 2 + 1;
     float f2;
@@ -69,13 +64,8 @@ bool NgFur::Shell(int i1, RndMesh *mesh, RndMat *mat) const {
     } else {
         f2 = 0;
     }
-    Vector4 v60;
     float x2 = 1 / (1 - f2);
-    v60.x = x2;
-    v60.y = -(x2 * f2);
-    v60.z = mFurTiling;
-    v60.w = 0;
-    TheShaderMgr.SetPConstant((PShaderConstant)0xB, v60);
+    TheShaderMgr.SetPConstant(kPShader_FurRemap, Vector4(x2, -(x2 * f2), mFurTiling, 0));
     RndShader::SelectConfig(mat, kFurShader, false);
     if (i1 == 0) {
         TheRenderState.SetBlend(

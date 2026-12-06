@@ -81,8 +81,11 @@ public:
     void SetBlendOp(BlendOp m);
     void SetBlend(Blend src, Blend dst, Blend srcAlpha, Blend dstAlpha);
     void SetColorWriteMask(unsigned int orBits);
+    // idx = the vertex or pixel register
     void SetTextureFilter(unsigned int idx, FilterMode m, bool);
+    // idx = the vertex or pixel register
     void SetTextureClamp(unsigned int idx, ClampMode u);
+    // idx = the vertex or pixel register
     void SetBorderColor(unsigned int idx, bool white);
     void SetFillMode(FillMode m);
     void SetCullMode(CullMode m);

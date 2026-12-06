@@ -165,6 +165,7 @@ enum PShaderConstant {
     kPShader_FogXfm = 128,
     kPShader_FogAmbient = 129,
     kPShader_ScreenSize = 130,
+    // 3 registers per color mod
     kPShader_ColorMod = 131,
     kPShader_ViewProj_Prev = 134,
     kPShader_BlurSampleOffsets = 138,
