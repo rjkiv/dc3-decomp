@@ -19,13 +19,13 @@ namespace {
 
     void ClearLightTransforms() {
         TheShaderMgr.SetVConstant4x3((VShaderConstant)0xDD, sIdentityXfm);
-        TheShaderMgr.SetPConstant4x3((PShaderConstant)0xDD, sIdentityXfm);
+        TheShaderMgr.SetPConstant4x3(kPShader_LightTransform0, sIdentityXfm);
     }
 
     void ClearPointCubeTex() {
-        TheShaderMgr.SetPConstant((PShaderConstant)0xD, TheRnd.GetCubeTexWhite());
-        TheRenderState.SetTextureClamp(0xD, RndRenderState::kMirror);
-        TheRenderState.SetTextureFilter(0xD, RndRenderState::kLinear, false);
+        TheShaderMgr.SetPConstant(kPShader_CubeMap, TheRnd.GetCubeTexWhite());
+        TheRenderState.SetTextureClamp(kPShader_CubeMap, RndRenderState::kMirror);
+        TheRenderState.SetTextureFilter(kPShader_CubeMap, RndRenderState::kLinear, false);
     }
 
     void ClearLightRegisters(int i) {
@@ -96,8 +96,10 @@ namespace {
         TheShaderMgr.SetPConstant((PShaderConstant)(kPShader_LightCol0 + i), color);
         if (light.CubeTex() && i == 0) {
             TheShaderMgr.SetPConstant(kPShader_CubeMap, light.CubeTex());
-            TheRenderState.SetTextureClamp(0xD, RndRenderState::kMirror);
-            TheRenderState.SetTextureFilter(0xD, RndRenderState::kLinear, false);
+            TheRenderState.SetTextureClamp(kPShader_CubeMap, RndRenderState::kMirror);
+            TheRenderState.SetTextureFilter(
+                kPShader_CubeMap, RndRenderState::kLinear, false
+            );
             Transform tfd0 = light.WorldXfm();
             TheShaderMgr.SetVConstant4x3(kVShader_TransformEndSlot, tfd0);
             TheShaderMgr.SetPConstant4x3(kPShader_LightTransform0, tfd0);
