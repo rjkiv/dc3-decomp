@@ -155,7 +155,7 @@ void RndShaderMgr::LoadShaders(const char *filename) {
 
 void RndShaderMgr::SetTransform(const Transform &xfm) {
     mNumBones = 0;
-    SetVConstant4x3((VShaderConstant)0x5c, Hmx::Matrix4(xfm));
+    SetVConstant4x3(kVShader_TransformList0, Hmx::Matrix4(xfm));
 }
 
 void RndShaderMgr::Invalidate(ShaderType t) {

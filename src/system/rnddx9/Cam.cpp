@@ -51,11 +51,9 @@ void DxCam::Select() {
         SetViewProj(view * proj);
         Transform inv = GetInvViewXfm();
         TheShaderMgr.SetVConstant(kVShader_ViewProj, mViewProj);
-        TheShaderMgr.SetVConstant(kVShader_Camera, Hmx::Matrix4(inv));
-        Hmx::Rect r = TheHiResScreen.ScreenRect();
-        TheShaderMgr.SetVConstant(kVShader_ScreenOffset, Vector4(r.x, r.y, r.w, r.h));
-        Hmx::Rect r2 = TheHiResScreen.ScreenRect();
-        TheShaderMgr.SetPConstant(kPShader_ScreenOffset, Vector4(r2.x, r2.y, r2.w, r2.h));
+        TheShaderMgr.SetVConstant(kVShader_Camera, inv);
+        TheShaderMgr.SetVConstant(kVShader_ScreenOffset, TheHiResScreen.ScreenRect());
+        TheShaderMgr.SetPConstant(kPShader_ScreenOffset, TheHiResScreen.ScreenRect());
     }
 }
 

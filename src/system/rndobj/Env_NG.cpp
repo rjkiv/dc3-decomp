@@ -28,17 +28,13 @@ namespace {
         TheRenderState.SetTextureFilter(0xD, RndRenderState::kLinear, false);
     }
 
-    void ClearLightRegisters(int i1) {
-        static Vector4 vb0(0, 0, 0, 1);
-        static Vector4 va0(0, 0, 0, 0);
-        TheShaderMgr.SetVConstant((VShaderConstant)(0x3E + i1), va0);
-        TheShaderMgr.SetPConstant((PShaderConstant)(0x3E + i1), va0);
-        TheShaderMgr.SetVConstant(
-            (VShaderConstant)(0x42 + i1), Vector4(vb0.x, vb0.y, vb0.z, vb0.w)
-        );
-        TheShaderMgr.SetPConstant(
-            (PShaderConstant)(0x42 + i1), Vector4(vb0.x, vb0.y, vb0.z, vb0.w)
-        );
+    void ClearLightRegisters(int i) {
+        static Hmx::Color black(0, 0, 0, 1);
+        static Vector4 dirPos(0, 0, 0, 0);
+        TheShaderMgr.SetVConstant((VShaderConstant)(kVShader_Light0 + i), dirPos);
+        TheShaderMgr.SetPConstant((PShaderConstant)(kPShader_Light0 + i), dirPos);
+        TheShaderMgr.SetVConstant((VShaderConstant)(kVShader_LightCol0 + i), black);
+        TheShaderMgr.SetPConstant((PShaderConstant)(kPShader_LightCol0 + i), black);
     }
 
     bool CheckPointLight(NgLight &light) {
@@ -73,8 +69,8 @@ namespace {
         }
     }
 
-    bool SetPointLightRegisters(int i1, RndLight &light, bool &b3) {
-        b3 = false;
+    bool SetPointLightRegisters(int i, RndLight &light, bool &hasPointCubeTex) {
+        hasPointCubeTex = false;
         if (!light.Showing()) {
             return false;
         }
@@ -87,30 +83,25 @@ namespace {
         ve0.x = worldXfm.v.x;
         ve0.y = worldXfm.v.y;
         ve0.z = worldXfm.v.z;
-        float f9;
         if (light.FalloffStart() < light.Range()) {
             ve0.w = 1 / (light.FalloffStart() - light.Range());
-            f9 = -(light.Range() * ve0.w);
+            color.alpha = -(light.Range() * ve0.w);
         } else {
-            f9 = 1;
             ve0.w = 0;
+            color.alpha = 1;
         }
-        TheShaderMgr.SetVConstant((VShaderConstant)(0x3E + i1), ve0);
-        TheShaderMgr.SetPConstant((PShaderConstant)(0x3E + i1), ve0);
-        TheShaderMgr.SetVConstant(
-            (VShaderConstant)(0x42 + i1), Vector4(color.red, color.green, color.blue, f9)
-        );
-        TheShaderMgr.SetPConstant(
-            (PShaderConstant)(0x42 + i1), Vector4(color.red, color.green, color.blue, f9)
-        );
-        if (light.CubeTex() && i1 == 0) {
-            TheShaderMgr.SetPConstant((PShaderConstant)0xD, light.CubeTex());
+        TheShaderMgr.SetVConstant((VShaderConstant)(kVShader_Light0 + i), ve0);
+        TheShaderMgr.SetPConstant((PShaderConstant)(kPShader_Light0 + i), ve0);
+        TheShaderMgr.SetVConstant((VShaderConstant)(kVShader_LightCol0 + i), color);
+        TheShaderMgr.SetPConstant((PShaderConstant)(kPShader_LightCol0 + i), color);
+        if (light.CubeTex() && i == 0) {
+            TheShaderMgr.SetPConstant(kPShader_CubeMap, light.CubeTex());
             TheRenderState.SetTextureClamp(0xD, RndRenderState::kMirror);
             TheRenderState.SetTextureFilter(0xD, RndRenderState::kLinear, false);
             Transform tfd0 = light.WorldXfm();
-            TheShaderMgr.SetVConstant4x3((VShaderConstant)0xDD, Hmx::Matrix4(tfd0));
-            TheShaderMgr.SetPConstant4x3((PShaderConstant)0xDD, Hmx::Matrix4(tfd0));
-            b3 = true;
+            TheShaderMgr.SetVConstant4x3(kVShader_TransformEndSlot, tfd0);
+            TheShaderMgr.SetPConstant4x3(kPShader_LightTransform0, tfd0);
+            hasPointCubeTex = true;
         }
         return true;
     }

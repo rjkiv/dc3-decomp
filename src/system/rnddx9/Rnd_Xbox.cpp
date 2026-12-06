@@ -956,7 +956,7 @@ void DxRnd::DoPointTests() {
             Transform xfm;
             xfm.Reset();
             TheShaderMgr.SetTransform(xfm);
-            TheShaderMgr.SetVConstant(kVShader_ViewProj, Hmx::Matrix4(xfm));
+            TheShaderMgr.SetVConstant(kVShader_ViewProj, xfm);
             RndShader::SelectConfig(nullptr, kStandardShader, false);
             mD3DDevice->SetPixelShader(nullptr);
             mD3DDevice->SetFVF(D3DFVF_XYZW | D3DFVF_DIFFUSE);

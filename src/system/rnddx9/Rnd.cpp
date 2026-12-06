@@ -293,14 +293,15 @@ void DxRnd::DrawLargeQuad(
     const LargeQuadRenderData &data, const Transform &tf, RndMat *mat, ShaderType s
 ) {
     RndMat *next = mat ? mat->NextPass() : nullptr;
-    for (RndMat *it = mat; it != nullptr;) {
+    RndMat *it = mat;
+    do {
         RndShader::SelectConfig(it, s, false);
         mD3DDevice->SetIndices(static_cast<D3DIndexBuffer *>(data.mIndexBuffer));
         mD3DDevice->SetStreamSource(
             0, static_cast<D3DVertexBuffer *>(data.mVertBuffer), 0, 20
         );
         mD3DDevice->SetFVF(D3DFVF_TEX1 | D3DFVF_XYZ);
-        TheShaderMgr.SetVConstant(kVShader_TransformList0, Hmx::Matrix4(tf));
+        TheShaderMgr.SetVConstant(kVShader_TransformList0, tf);
         DxTex *tex = static_cast<DxTex *>(mat->DiffuseTex());
         mD3DDevice->SetTexture(16, tex->Tex());
         mD3DDevice->SetTexture(0, tex->Tex());
@@ -309,7 +310,7 @@ void DxRnd::DrawLargeQuad(
         );
         it = next;
         next = next ? next->NextPass() : nullptr;
-    }
+    } while (it != nullptr);
     mD3DDevice->SetIndices(nullptr);
     mD3DDevice->SetStreamSource(0, nullptr, 0, 0);
     mD3DDevice->SetTexture(16, nullptr);
