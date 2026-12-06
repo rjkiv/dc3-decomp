@@ -155,7 +155,7 @@ typedef struct D3DXMACRO {
     LPCSTR Definition;
 } D3DXMACRO, *LPD3DXMACRO;
 
-typedef struct _D3DXSHADER_COMPILE_PARAMETERS { /* Size=0x30 */
+typedef struct _D3DXSHADER_COMPILE_PARAMETERSA { /* Size=0x44 */
     /* 0x0000 */ DWORD Flags;
     /* 0x0004 */ DWORD UPDBTimestamp;
     /* 0x0008 */ LPCSTR UPDBPath;
@@ -168,20 +168,27 @@ typedef struct _D3DXSHADER_COMPILE_PARAMETERS { /* Size=0x30 */
     /* 0x0024 */ DWORD PixelShaderSamplerRegisterCount;
     /* 0x0028 */ DWORD VertexShaderSamplerRegisterBase;
     /* 0x002c */ DWORD VertexShaderSamplerRegisterCount;
-} D3DXSHADER_COMPILE_PARAMETERS;
+    /* 0x0030 */ DWORD PixelShaderInstructionCount_DEPRECATED;
+    /* 0x0034 */ DWORD VertexShaderInstructionCount_DEPRECATED;
+    /* 0x0038 */ WORD PixAssertAddressReg;
+    /* 0x003a */ WORD PixDebugPrintAddressReg;
+    /* 0x003c */ WORD PixDebugPrintSamplerReg;
+    /* 0x003e */ WORD PixDebugPrintEnableReg;
+    /* 0x0040 */ WORD PixDiagnosticIndexReg;
+} D3DXSHADER_COMPILE_PARAMETERSA;
 
 HRESULT D3DXCompileShaderExA(
     LPCSTR pSrcData,
-    UINT srcDataLen,
+    UINT SrcDataSize,
     const D3DXMACRO *pDefines,
     ID3DXInclude *pInclude,
-    LPCSTR pFunctionName,
-    LPCSTR pProfile,
+    LPCSTR pEntrypoint,
+    LPCSTR pTarget,
     DWORD Flags,
     ID3DXBuffer **ppShader,
     ID3DXBuffer **ppErrorMsgs,
     ID3DXConstantTable **ppConstantTable,
-    D3DXSHADER_COMPILE_PARAMETERS *pParameters
+    D3DXSHADER_COMPILE_PARAMETERSA *pParameters
 );
 
 #ifdef __cplusplus

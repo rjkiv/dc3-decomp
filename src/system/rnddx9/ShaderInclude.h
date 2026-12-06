@@ -12,8 +12,7 @@
 // https://learn.microsoft.com/en-us/windows/win32/direct3d9/id3dxbuffer
 class DxShaderBuffer : public RndShaderBuffer {
 public:
-    DxShaderBuffer() : mBuffer(0) {}
-    DxShaderBuffer(unsigned int numBytes) {
+    DxShaderBuffer(unsigned int numBytes = 0) {
         if (numBytes != 0) {
             HRESULT res = D3DXCreateBuffer(numBytes, &mBuffer);
             if (res != ERROR_SUCCESS) {
@@ -42,12 +41,11 @@ public:
             return 0;
     }
 
-private:
     ID3DXBuffer *mBuffer; // 0x4
 };
 
 // https://learn.microsoft.com/en-us/windows/win32/direct3d9/id3dxinclude
-class DxShaderInclude : public ID3DXInclude {
+struct DxShaderInclude : public ID3DXInclude {
 public:
     virtual HRESULT Open(
         D3DXINCLUDE_TYPE IncludeType,

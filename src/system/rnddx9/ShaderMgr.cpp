@@ -30,7 +30,7 @@
 
 DxShaderMgr TheDxShaderMgr;
 RndShaderMgr &TheShaderMgr = TheDxShaderMgr;
-DxShaderInclude &TheDxShaderInclude = DxShaderInclude();
+static DxShaderInclude gIncludeProcessor;
 
 #pragma region DxShader
 
@@ -75,14 +75,14 @@ void DxShader::Copy(const RndShaderProgram &src) {
     mVShader->AddRef();
     mPShader = dxSrc.mPShader;
     mPShader->AddRef();
-    mMinOverall = dxSrc.mMinOverall;
-    mMaxOverall = dxSrc.mMaxOverall;
+    mCostMin = dxSrc.mCostMin;
+    mCostMax = dxSrc.mCostMax;
 }
 
 void DxShader::EstimatedCost(float &min, float &max) {
-    if (mMinOverall < 0 || mMaxOverall < 0) {
-        mMinOverall = 0;
-        mMaxOverall = 0;
+    if (mCostMin < 0 || mCostMax < 0) {
+        mCostMin = 0;
+        mCostMax = 0;
         if (mPShader) {
             UINT sizeOfData;
             mPShader->GetFunction(nullptr, &sizeOfData);
@@ -92,14 +92,14 @@ void DxShader::EstimatedCost(float &min, float &max) {
                 mPShader->GetFunction(it, &sizeOfData);
                 XGIDEALSHADERCOST shaderCost;
                 if (XGEstimateIdealShaderCost(it, 0, &shaderCost) == 0) {
-                    mMinOverall = shaderCost.MinOverall;
-                    mMaxOverall = shaderCost.MaxOverall;
+                    mCostMin = shaderCost.MinOverall;
+                    mCostMax = shaderCost.MaxOverall;
                 }
             }
         }
     }
-    min = mMinOverall;
-    max = mMaxOverall;
+    min = mCostMin;
+    max = mCostMax;
 }
 
 RndShaderBuffer *DxShader::NewBuffer(unsigned int numBytes) {
@@ -107,87 +107,87 @@ RndShaderBuffer *DxShader::NewBuffer(unsigned int numBytes) {
 }
 
 bool DxShader::Compile(
-    ShaderType s,
+    ShaderType shader,
     const ShaderOptions &opts,
-    RndShaderBuffer *&bufVertex,
-    RndShaderBuffer *&bufPixel
+    RndShaderBuffer *&vshBuff,
+    RndShaderBuffer *&pshBuff
 ) {
     std::vector<ShaderMacro> defines;
-    opts.GenerateMacros(s, defines);
-    const char *shaderName = ShaderTypeName(s);
+    opts.GenerateMacros(shader, defines);
+    const char *shaderName = ShaderTypeName(shader);
     MILO_ASSERT(streq("PIXEL_SHADER", defines[0].Name), 0xBB);
     MILO_ASSERT(!mVShader, 0xBD);
     MILO_ASSERT(!mPShader, 0xBE);
     LPCSTR data = nullptr;
     UINT bytes = 0;
-    if (!SUCCEEDED(TheDxShaderInclude.Open(
-            D3DXINC_LOCAL, shaderName, nullptr, (LPCVOID *)&data, &bytes, nullptr, 0
+    if (!SUCCEEDED(gIncludeProcessor.Open(
+            D3DXINC_LOCAL, shaderName, nullptr, (LPCVOID *)&data, &bytes
         ))) {
         return false;
     } else {
-        for (int i = 0; i < 8; i++) {
-            defines[i].Value = 0;
-        }
-        bufVertex = new DxShaderBuffer();
+        ID3DXBuffer *errorsVsh = nullptr;
+        ID3DXBuffer *errorsPsh = nullptr;
+        auto definesIt = reinterpret_cast<const D3DXMACRO *>(defines.begin());
+        D3DXSHADER_COMPILE_PARAMETERSA compileOpts = {};
+        compileOpts.TempRegisterLimit = 36;
+        DxShaderBuffer *vbuf = new DxShaderBuffer();
+        vshBuff = vbuf;
         defines[0].Value = "0";
-        ID3DXBuffer *vertexShader;
-        ID3DXBuffer *vertexErrorMsgs;
         HRESULT vRes = D3DXCompileShaderExA(
             data,
             bytes,
-            reinterpret_cast<const D3DXMACRO *>(defines.begin()),
-            &TheDxShaderInclude,
+            definesIt,
+            &gIncludeProcessor,
             "vshader",
             "vs_3_0",
             0,
-            &vertexShader,
-            &vertexErrorMsgs,
+            &vbuf->mBuffer,
+            &errorsVsh,
             nullptr,
-            nullptr
+            &compileOpts
         );
-        bufPixel = new DxShaderBuffer();
+        DxShaderBuffer *pbuf = new DxShaderBuffer();
+        pshBuff = pbuf;
         defines[0].Value = "1";
-        ID3DXBuffer *pixelShader;
-        ID3DXBuffer *pixelErrorMsgs;
         HRESULT pRes = D3DXCompileShaderExA(
             data,
             bytes,
-            reinterpret_cast<const D3DXMACRO *>(defines.begin()),
-            &TheDxShaderInclude,
+            definesIt,
+            &gIncludeProcessor,
             "pshader",
             "ps_3_0",
             0,
-            &pixelShader,
-            &pixelErrorMsgs,
+            &pbuf->mBuffer,
+            &errorsPsh,
             nullptr,
-            nullptr
+            &compileOpts
         );
         bool failed = !(SUCCEEDED(vRes)) || !(SUCCEEDED(pRes));
         if (failed) {
             if (!SUCCEEDED(vRes)) {
-                if (vertexErrorMsgs) {
-                    MILO_NOTIFY((const char *)vertexErrorMsgs->GetBufferPointer());
+                if (errorsVsh) {
+                    MILO_NOTIFY((const char *)errorsVsh->GetBufferPointer());
                 } else {
                     MILO_NOTIFY("VShader '%s' compile failure: %d", shaderName, vRes);
                 }
             }
             if (!SUCCEEDED(pRes)) {
-                if (pixelErrorMsgs) {
-                    MILO_NOTIFY((const char *)pixelErrorMsgs->GetBufferPointer());
+                if (errorsPsh) {
+                    MILO_NOTIFY((const char *)errorsPsh->GetBufferPointer());
                 } else {
                     MILO_NOTIFY("PShader '%s' compile failure: %d", shaderName, pRes);
                 }
             }
         }
-        if (vertexErrorMsgs) {
-            vertexErrorMsgs->Release();
-            vertexErrorMsgs = nullptr;
+        if (errorsVsh) {
+            errorsVsh->Release();
+            errorsVsh = nullptr;
         }
-        if (pixelErrorMsgs) {
-            pixelErrorMsgs->Release();
-            pixelErrorMsgs = nullptr;
+        if (errorsPsh) {
+            errorsPsh->Release();
+            errorsPsh = nullptr;
         }
-        TheDxShaderInclude.DxShaderInclude::Close((LPCVOID)data);
+        gIncludeProcessor.Close(data);
         return !failed;
     }
 }
