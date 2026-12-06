@@ -272,10 +272,6 @@ public:
     FORCEINLINE void SetVConstant(VShaderConstant reg, const Hmx::Color &c) {
         SetVConstant(reg, Vector4(c.red, c.green, c.blue, c.alpha));
     }
-
-    // this either calls the const float* restrict above,
-    // or passes a Vector4 where everything is the float void
-    // fix if necessary
     void SetVConstant(VShaderConstant reg, float val) {
         SetVConstant(reg, Vector4(val, val, val, val));
     }
@@ -298,7 +294,6 @@ public:
     FORCEINLINE void SetPConstant(PShaderConstant reg, const Hmx::Color &c) {
         SetPConstant(reg, Vector4(c.red, c.green, c.blue, c.alpha));
     }
-    // see comment on SetVConstant
     void SetPConstant(PShaderConstant reg, float val) {
         SetPConstant(reg, Vector4(val, val, val, val));
     }
