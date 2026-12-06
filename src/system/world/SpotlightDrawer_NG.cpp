@@ -72,10 +72,8 @@ void NgSpotlightDrawer::DoPost() { RenderScene(); }
 void NgSpotlightDrawer::SetAmbientColor(const Hmx::Color &color) {
     Hmx::Color amb = color;
     sEnviron->SetAmbientColor(color);
-    Vector4 vec(amb.red, amb.green, amb.blue, amb.alpha);
-    TheShaderMgr.SetVConstant(kVShader_AmbientCol, vec);
-    Vector4 v4(amb.red, amb.green, amb.blue, amb.alpha);
-    TheShaderMgr.SetPConstant(kPShader_AmbientCol, v4);
+    TheShaderMgr.SetVConstant(kVShader_AmbientCol, amb);
+    TheShaderMgr.SetPConstant(kPShader_AmbientCol, amb);
 }
 
 void NgSpotlightDrawer::ClearPostDraw() { sNeedDraw = false; }
@@ -221,13 +219,20 @@ void NgSpotlightDrawer::RenderFogProxy() {
     RndDrawable *proxy = mParams.mProxy;
     if (mParams.mProxy) {
         MILO_ASSERT(mFogDensityMap == SR().mDensityMap, 0x400);
-        TheShaderMgr.SetPConstant(kPShader_FogDensityMap, (RndTex *)0);
-        Vector4 range(mCam->NearPlane(), -1.0f / mCam->NearPlane(), 1.0f, 0);
-        TheShaderMgr.SetVConstant(kVShader_FadeRange, range);
-        Vector4 fogVec(
-            1.0f / fadeDist, 1.0f, 0, 0 < mCam->FarPlane() ? 1.0f / mCam->FarPlane() : 0
+        TheShaderMgr.SetPConstant(kPShader_FogDensityMap, (RndTex *)nullptr);
+        TheShaderMgr.SetVConstant(
+            kVShader_FadeRange,
+            Vector4(mCam->NearPlane(), -1.0f / mCam->NearPlane(), 1.0f, 0)
         );
-        TheShaderMgr.SetPConstant(kPShader_FogRange, fogVec);
+        TheShaderMgr.SetPConstant(
+            kPShader_FogRange,
+            Vector4(
+                1.0f / fadeDist,
+                1.0f,
+                0,
+                mCam->FarPlane() > 0 ? 1.0f / mCam->FarPlane() : 0
+            )
+        );
         mCam->SetTargetTex(mFogDensityMap);
         mCam->Select();
         proxy->Draw();

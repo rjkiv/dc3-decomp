@@ -60,6 +60,7 @@ enum VShaderConstant {
     kVShader_NumLights = 4,
     kVShader_ScreenOffset = 70,
     kVShader_Reserved1 = 79,
+    // 6 box light registers, starting at 80
     kVShader_BoxLightApprox = 80,
     kVShader_MultiMeshIndices = 86,
     kVShader_FogRange = 91,
@@ -128,6 +129,7 @@ enum PShaderConstant {
     kPShader_ScreenOffset = 70,
     kPShader_Reserved1 = 71,
     kPShader_Reserved2 = 79,
+    // 6 box light registers, starting at 80
     kPShader_BoxLightApprox = 80,
     kPShader_XSectionStrength = 86,
     kPShader_PlaneRight = 87,

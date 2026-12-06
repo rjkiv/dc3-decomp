@@ -81,20 +81,8 @@ void RndShockwave::Exit() {
 }
 
 void RndShockwave::PrepareShader(float iAmplitudeMult) {
-    const Vector3 &v = WorldXfm().v;
-    Vector4 v1;
-    v1.x = v.x;
-    v1.y = v.y;
-    v1.z = v.z;
-    v1.w = 0;
-    TheShaderMgr.SetVConstant(kVShader_ShockwaveCenter, v1);
-    const Vector3 &mz = WorldXfm().m.z;
-    Vector4 v2;
-    v2.x = mz.x;
-    v2.y = mz.y;
-    v2.z = mz.z;
-    v2.w = 0;
-    TheShaderMgr.SetVConstant(kVShader_ShockwaveAxis, v2);
+    TheShaderMgr.SetVConstant(kVShader_ShockwaveCenter, WorldXfm().v, 0);
+    TheShaderMgr.SetVConstant(kVShader_ShockwaveAxis, WorldXfm().m.z, 0);
     TheShaderMgr.SetVConstant(
         kVShader_ShockwaveParams,
         Vector4(mRadius, mAmplitude * iAmplitudeMult, 1.0f / mWavelength, 0)

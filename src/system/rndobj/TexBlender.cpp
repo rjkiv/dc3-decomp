@@ -222,8 +222,7 @@ void RndTexBlender::DrawBlendList(
         RndMat *work = TheShaderMgr.GetWork();
         Transform xfm;
         xfm.Reset();
-        auto &shaderMgr = TheShaderMgr;
-        shaderMgr.SetVConstant(kVShader_ViewProj, Hmx::Matrix4(xfm));
+        TheShaderMgr.SetVConstant(kVShader_ViewProj, xfm);
         TheShaderMgr.SetTransform(xfm);
         SetupMaterial(work, which);
         work->SetBlend(BaseMaterial::kBlendSrcAlpha);

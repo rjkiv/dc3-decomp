@@ -106,7 +106,7 @@ namespace {
         return true;
     }
 
-    bool SetProjLightRegisters(int i1, int i2, NgLight &light) {
+    bool SetProjLightRegisters(int i, int iProj, NgLight &light) {
         if (!light.Showing()) {
             return false;
         }
@@ -115,42 +115,47 @@ namespace {
             if (!color.PackRgb()) {
                 return false;
             }
-            const Transform &world = light.WorldXfm();
-            float x = -world.m.y.x;
-            float y = -world.m.y.y;
-            float z = -world.m.y.z;
-            TheShaderMgr.SetVConstant((VShaderConstant)(0x3E + i1), Vector4(x, y, z, 0));
-            TheShaderMgr.SetPConstant((PShaderConstant)(0x3E + i1), Vector4(x, y, z, 0));
-            TheShaderMgr.SetVConstant(
-                (VShaderConstant)(0x42 + i1),
-                Vector4(color.red, color.green, color.blue, 1)
-            );
-            TheShaderMgr.SetPConstant(
-                (PShaderConstant)(0x42 + i1),
-                Vector4(color.red, color.green, color.blue, 1)
-            );
+            Vector3 neg;
+            Negate(light.WorldXfm().m.y, neg);
+            TheShaderMgr.SetVConstant((VShaderConstant)(kVShader_Light0 + i), neg, 0);
+            TheShaderMgr.SetPConstant((PShaderConstant)(kPShader_Light0 + i), neg, 0);
+            color.alpha = 1;
+            TheShaderMgr.SetVConstant((VShaderConstant)(kVShader_LightCol0 + i), color);
+            TheShaderMgr.SetPConstant((PShaderConstant)(kPShader_LightCol0 + i), color);
             Transform projection = light.Projection();
             TheShaderMgr.SetPConstant4x3(
-                (PShaderConstant)(i2 * 3 + 0x5F), Hmx::Matrix4(projection)
+                (PShaderConstant)(kPShader_ProjXfm + iProj * 3), projection
             );
-            TheShaderMgr.SetPConstant((PShaderConstant)(i2 + 5), light.GetShadowMap());
-            TheRenderState.SetTextureFilter(i2 + 5, RndRenderState::kLinear, false);
-            if (light.GetProjectedBlend() == 0) {
+            TheShaderMgr.SetPConstant(
+                (PShaderConstant)(kPShader_ShadowMap + iProj), light.GetShadowMap()
+            );
+            TheRenderState.SetTextureFilter(
+                kPShader_ShadowMap + iProj, RndRenderState::kLinear, false
+            );
+            if (light.GetProjectedBlend() == RndLight::kAdd) {
                 TheShaderMgr.SetPConstant(
-                    (PShaderConstant)(i2 + 10), light.ProjectedTex()
+                    (PShaderConstant)(kPShader_FloorSpot + iProj), light.ProjectedTex()
                 );
-                TheRenderState.SetTextureClamp(i2 + 10, RndRenderState::kBorder);
-                TheRenderState.SetBorderColor(i2 + 10, false);
-                TheRenderState.SetTextureFilter(i2 + 10, RndRenderState::kLinear, false);
-                TheRenderState.SetTextureClamp(i2 + 5, RndRenderState::kBorder);
-                TheRenderState.SetBorderColor(i2 + 5, true);
-            } else if (light.GetProjectedBlend() == 1) {
+                TheRenderState.SetTextureClamp(
+                    kPShader_FloorSpot + iProj, RndRenderState::kBorder
+                );
+                TheRenderState.SetBorderColor(kPShader_FloorSpot + iProj, false);
+                TheRenderState.SetTextureFilter(
+                    kPShader_FloorSpot + iProj, RndRenderState::kLinear, false
+                );
+                TheRenderState.SetTextureClamp(
+                    kPShader_ShadowMap + iProj, RndRenderState::kBorder
+                );
+                TheRenderState.SetBorderColor(kPShader_ShadowMap + iProj, true);
+            } else if (light.GetProjectedBlend() == RndLight::kMultiply) {
                 TheShaderMgr.SetPConstant(
-                    (PShaderConstant)(i2 + 10),
+                    (PShaderConstant)(kPShader_FloorSpot + iProj),
                     TheRnd.GetDefaultTex(Rnd::kDefaultTex_White)
                 );
-                TheRenderState.SetTextureClamp(i2 + 5, RndRenderState::kBorder);
-                TheRenderState.SetBorderColor(i2 + 5, false);
+                TheRenderState.SetTextureClamp(
+                    kPShader_ShadowMap + iProj, RndRenderState::kBorder
+                );
+                TheRenderState.SetBorderColor(kPShader_ShadowMap + iProj, false);
             }
             return true;
         }
@@ -238,16 +243,12 @@ void NgEnviron::Select(const Vector3 *vptr) {
         if (FogEnable()) {
             float fogEnd = GetFogEnd();
             TheShaderMgr.SetVConstant(
-                (VShaderConstant)0x5B, Vector4(fogEnd, 1 / (fogEnd - GetFogStart()), 0, 1)
+                kVShader_FogRange, Vector4(fogEnd, 1 / (fogEnd - GetFogStart()), 0, 1)
             );
-            const Hmx::Color &fogColor = FogColor();
-            TheShaderMgr.SetPConstant(
-                (PShaderConstant)0x5A,
-                Vector4(fogColor.red, fogColor.green, fogColor.blue, fogColor.alpha)
-            );
+            TheShaderMgr.SetPConstant(kPShader_FogColor, FogColor());
         } else {
-            TheShaderMgr.SetVConstant((VShaderConstant)0x5B, Vector4(0, 0, 0, 1));
-            TheShaderMgr.SetPConstant((PShaderConstant)0x5A, Vector4(0, 0, 0, 0));
+            TheShaderMgr.SetVConstant(kVShader_FogRange, Vector4(0, 0, 0, 1));
+            TheShaderMgr.SetPConstant(kPShader_FogColor, Vector4(0, 0, 0, 0));
         }
 
         bool b10 = mFadeOut && mFadeEnd != mFadeStart;
@@ -262,8 +263,8 @@ void NgEnviron::Select(const Vector3 *vptr) {
             }
             v130.z = mFadeMax;
             v130.w = 0;
-            TheShaderMgr.SetVConstant((VShaderConstant)0x37, v130);
-            TheShaderMgr.SetPConstant((PShaderConstant)0x37, v130);
+            TheShaderMgr.SetVConstant(kVShader_FadeRange, v130);
+            TheShaderMgr.SetPConstant(kPShader_FadeRange, v130);
             Vector4 curFade = mLRFade;
             Transform fadeRef = LRFadeRef();
             Vector3 v160 = fadeRef.m.x;
@@ -285,24 +286,20 @@ void NgEnviron::Select(const Vector3 *vptr) {
                 v180.z = v160.z * scalar;
                 v180.w = -((curFade.w + dot) * scalar);
             }
-            TheShaderMgr.SetVConstant((VShaderConstant)0x35, v170);
-            TheShaderMgr.SetVConstant((VShaderConstant)0x36, v180);
-            TheShaderMgr.SetPConstant((PShaderConstant)0x35, v170);
-            TheShaderMgr.SetPConstant((PShaderConstant)0x36, v180);
+            TheShaderMgr.SetVConstant(kVShader_FadeLeft, v170);
+            TheShaderMgr.SetVConstant(kVShader_FadeRight, v180);
+            TheShaderMgr.SetPConstant(kPShader_FadeLeft, v170);
+            TheShaderMgr.SetPConstant(kPShader_FadeRight, v180);
         }
         if (mUseColorXfm) {
-            const Transform &colorXfm = ColorXfm();
-            TheShaderMgr.SetPConstant4x3((PShaderConstant)0x6D, Hmx::Matrix4(colorXfm));
+            TheShaderMgr.SetPConstant4x3(kPShader_ColorXfmEnv, ColorXfm());
         }
         if (mAOEnabled) {
-            TheShaderMgr.SetVConstant(
-                (VShaderConstant)0x18,
-                Vector4(mAOStrength, mAOStrength, mAOStrength, mAOStrength)
-            );
+            TheShaderMgr.SetVConstant(kVShader_AOStrength, mAOStrength);
         }
         if (mUseToneMapping) {
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)0x7C,
+                kPShader_ToneMapParams,
                 Vector4(mIntensityAverage, mExposure, mWhitePoint, 0)
             );
         }
@@ -345,25 +342,17 @@ void NgEnviron::UpdateApproxLighting(const Vector3 *vptr) {
         }
         for (int i = 0; i < 6; i++) {
             const Hmx::Color &cur = boxResults[i];
-            TheShaderMgr.SetVConstant(
-                (VShaderConstant)(0x50 + i),
-                Vector4(cur.red, cur.green, cur.blue, cur.alpha)
-            );
-            TheShaderMgr.SetPConstant(
-                (PShaderConstant)(0x50 + i),
-                Vector4(cur.red, cur.green, cur.blue, cur.alpha)
-            );
+            TheShaderMgr.SetVConstant((VShaderConstant)(kVShader_BoxLightApprox + i), cur);
+            TheShaderMgr.SetPConstant((PShaderConstant)(kPShader_BoxLightApprox + i), cur);
         }
     } else {
         static Hmx::Color sBlank(0, 0, 0, 0);
         for (int i = 0; i < 6; i++) {
             TheShaderMgr.SetVConstant(
-                (VShaderConstant)(0x50 + i),
-                Vector4(sBlank.red, sBlank.green, sBlank.blue, sBlank.alpha)
+                (VShaderConstant)(kVShader_BoxLightApprox + i), sBlank
             );
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)(0x50 + i),
-                Vector4(sBlank.red, sBlank.green, sBlank.blue, sBlank.alpha)
+                (PShaderConstant)(kPShader_BoxLightApprox + i), sBlank
             );
         }
     }
