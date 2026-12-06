@@ -45,11 +45,11 @@ void SetVHBlurWeights(bool vertical, int width, int height) {
     for (int i = 0; i < 8; i++) {
         Vector2 cur = floatsToUse[i];
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)(0x8A + i), Vector4(cur.x * f22 * 5, cur.y * f21 * 5, 1, 1)
+            (PShaderConstant)(kPShader_BlurSampleOffsets + i),
+            Vector4(cur.x * f22 * 5, cur.y * f21 * 5, 1, 1)
         );
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)(0x9A + i),
-            Vector4(constants[i], constants[i], constants[i], constants[i])
+            (PShaderConstant)(kPShader_BlurSampleWeights + i), constants[i]
         );
     }
 }
@@ -144,7 +144,7 @@ void NgDOFProc::DoPost() {
 
             float x = 1 / (mFocalPlaneDist - mNearBlurPlaneDist);
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)0x18,
+                kPShader_DepthOfField,
                 Vector4(
                     x,
                     -(mFocalPlaneDist * x),
@@ -177,9 +177,13 @@ void NgDOFProc::DoPost() {
             TheNgRnd.DrawRect(r100, work, kBlurShader, Hmx::Color(), nullptr, nullptr);
             mBlurTex[0]->FinishDrawTarget();
             TheShaderMgr.SetNumTaps(1);
-            TheShaderMgr.SetPConstant((PShaderConstant)8, mBlurTex[0]);
-            TheRenderState.SetTextureFilter(8, RndRenderState::kLinear, false);
-            TheRenderState.SetTextureClamp(8, RndRenderState::kClamp);
+            TheShaderMgr.SetPConstant(kPShader_FocalBlurLoRes, mBlurTex[0]);
+            TheRenderState.SetTextureFilter(
+                kPShader_FocalBlurLoRes, RndRenderState::kLinear, false
+            );
+            TheRenderState.SetTextureClamp(
+                kPShader_FocalBlurLoRes, RndRenderState::kClamp
+            );
             TheNgRnd.SetViewport(old);
         }
         TheShaderMgr.SetPostDOF(ngEnabled);

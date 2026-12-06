@@ -92,12 +92,11 @@ void NgLight::BlurShadowRT() {
         static const float sFloats[] = { 0.1f, 0.25f, 0.3f, 0.25f, 0.1f };
         for (int j = 0; j < DIM(sFloats); j++) {
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)(0x8A + j),
+                (PShaderConstant)(kPShader_BlurSampleOffsets + j),
                 Vector4((float)(j - 2) * invw * f13, (float)(j - 2) * invh * f12, 1, 1)
             );
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)(0x9A + j),
-                Vector4(sFloats[j], sFloats[j], sFloats[j], sFloats[j])
+                (PShaderConstant)(kPShader_BlurSampleWeights + j), sFloats[j]
             );
         }
         TheRenderState.SetTextureFilter(0, RndRenderState::kLinear, false);

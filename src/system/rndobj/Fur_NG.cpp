@@ -10,8 +10,8 @@
 NgFur::NgFur() {}
 
 bool NgFur::Prep(RndMesh *, RndMat *) const {
-    TheShaderMgr.SetPConstant((PShaderConstant)12, mFurDetail);
-    TheRenderState.SetTextureFilter(12, RndRenderState::kLinear, false);
+    TheShaderMgr.SetPConstant(kPShader_FurDetail, mFurDetail);
+    TheRenderState.SetTextureFilter(kPShader_FurDetail, RndRenderState::kLinear, false);
     return true;
 }
 

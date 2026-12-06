@@ -135,27 +135,9 @@ RndMat *TexProc::SetUpWorkingMat() {
 }
 
 void TexProc::SetRegisters() {
-    TheShaderMgr.SetPConstant(
-        (PShaderConstant)0x40,
-        Vector4(
-            mFrequency * gFreqTemp,
-            mFrequency * gFreqTemp,
-            mFrequency * gFreqTemp,
-            mFrequency * gFreqTemp
-        )
-    );
-    TheShaderMgr.SetPConstant(
-        (PShaderConstant)0x41,
-        Vector4(
-            mAmplitude * gAmpTemp,
-            mAmplitude * gAmpTemp,
-            mAmplitude * gAmpTemp,
-            mAmplitude * gAmpTemp
-        )
-    );
-    TheShaderMgr.SetPConstant(
-        (PShaderConstant)0x42, Vector4(mPhase, mPhase, mPhase, mPhase)
-    );
+    TheShaderMgr.SetPConstant((PShaderConstant)0x40, mFrequency * gFreqTemp);
+    TheShaderMgr.SetPConstant((PShaderConstant)0x41, mAmplitude * gAmpTemp);
+    TheShaderMgr.SetPConstant((PShaderConstant)0x42, mPhase);
 }
 
 DataNode TexProc::OnSetParams(DataArray *a) {

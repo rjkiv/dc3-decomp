@@ -124,9 +124,11 @@ void NgSpotlightDrawer::SetXSectionTexture(const Spotlight::BeamDef &def) {
     if (!tex) {
         tex = SR().mWhite;
     }
-    TheShaderMgr.SetPConstant((PShaderConstant)0xB, tex);
-    TheRenderState.SetTextureClamp(0xB, RndRenderState::kClamp);
-    TheRenderState.SetTextureFilter(0xB, RndRenderState::kLinear, false);
+    TheShaderMgr.SetPConstant(kPShader_SpotXSectionMap, tex);
+    TheRenderState.SetTextureClamp(kPShader_SpotXSectionMap, RndRenderState::kClamp);
+    TheRenderState.SetTextureFilter(
+        kPShader_SpotXSectionMap, RndRenderState::kLinear, false
+    );
 }
 
 bool NgSpotlightDrawer::RestoreCam() {
@@ -281,15 +283,13 @@ void NgSpotlightDrawer::RenderScene() {
         TheShaderMgr.SetPConstant(kPShader_ScreenSize, screenSize);
         mCam->GetDepthRangeValues(zRange);
         TheShaderMgr.SetPConstant(kPShader_ZRange, zRange);
-        TheShaderMgr.SetPConstant(
-            kPShader_DepthHalf, Vector4(kFogHalf, kFogHalf, kFogHalf, kFogHalf)
-        );
+        TheShaderMgr.SetPConstant(kPShader_DepthHalf, kFogHalf);
         RenderFogProxy();
         mCam->SetTargetTex(SR().mDepthRT);
         mCam->Select();
         RenderBeams(RndCam::Current()->ViewProj());
-        TheRenderState.SetTextureFilter(9, RndRenderState::kPoint, false);
-        TheRenderState.SetTextureClamp(9, RndRenderState::kClamp);
+        TheRenderState.SetTextureFilter(kPShader_DepthHalf, RndRenderState::kPoint, false);
+        TheRenderState.SetTextureClamp(kPShader_DepthHalf, RndRenderState::kClamp);
         RestoreCam();
         TheHiResScreen.SetOverride(false);
         SetupForPostProcess();
@@ -309,14 +309,15 @@ void NgSpotlightDrawer::SetupForPostProcess() {
         0 < mCam->FarPlane() ? 1.0f / mCam->FarPlane() : 0
     );
     TheShaderMgr.SetPConstant(kPShader_FogRange, fogVec);
-    auto color = mParams.mColor;
-    Vector4 fogColor(color.red, color.green, color.blue, color.alpha);
-    TheShaderMgr.SetPConstant(kPShader_FogAmbient, fogColor);
+    Hmx::Color color = mParams.mColor;
+    TheShaderMgr.SetPConstant(kPShader_FogAmbient, color);
     TheShaderMgr.SetPConstant(kPShader_FogDepth, SR().mDepthRT);
-    TheRenderState.SetTextureFilter(0xc, RndRenderState::kLinear, false);
-    TheRenderState.SetTextureClamp(0xc, RndRenderState::kClamp);
-    TheRenderState.SetTextureFilter(5, RndRenderState::kLinear, false);
-    TheRenderState.SetTextureClamp(5, RndRenderState::kClamp);
+    TheRenderState.SetTextureFilter(kPShader_FogDepth, RndRenderState::kLinear, false);
+    TheRenderState.SetTextureClamp(kPShader_FogDepth, RndRenderState::kClamp);
+    TheRenderState.SetTextureFilter(
+        kPShader_FogDensityMap, RndRenderState::kLinear, false
+    );
+    TheRenderState.SetTextureClamp(kPShader_FogDensityMap, RndRenderState::kClamp);
     ClearPostProc();
     sActiveFrame = true;
 }
@@ -370,9 +371,8 @@ void NgSpotlightDrawer::BlurRT(float dx, float dy) {
         TheShaderMgr.SetPConstant(
             (PShaderConstant)(kPShader_BlurSampleOffsets + i + 2), fogVec
         );
-        Vector4 weightVec(weights[i + 2], weights[i + 2], weights[i + 2], weights[i + 2]);
         TheShaderMgr.SetPConstant(
-            (PShaderConstant)(kPShader_BlurSampleWeights + i + 2), weightVec
+            (PShaderConstant)(kPShader_BlurSampleWeights + i + 2), weights[i + 2]
         );
     }
 

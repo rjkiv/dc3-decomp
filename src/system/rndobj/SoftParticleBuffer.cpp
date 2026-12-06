@@ -132,8 +132,7 @@ void RndSoftParticleBuffer::BlurSurface() {
                 (PShaderConstant)(kPShader_BlurSampleOffsets + j), Vector4(x, y, 1, 1)
             );
             TheShaderMgr.SetPConstant(
-                (PShaderConstant)(kPShader_BlurSampleWeights + j),
-                Vector4(f20, f20, f20, f20)
+                (PShaderConstant)(kPShader_BlurSampleWeights + j), f20
             );
         }
 
