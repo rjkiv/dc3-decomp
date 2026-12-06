@@ -247,6 +247,14 @@ public:
     static const unsigned int XBOX_SHADERS_TYPE = 'XBOX';
     static const unsigned int XBOX_SHADERS_VERSION = 1;
 
+    unsigned long InitShaders();
+    void Invalidate(ShaderType);
+    void SetMeshInfo(int numBones, bool useAO);
+    void SetTransform(const Transform &xfm);
+    RndShaderProgram &FindShader(ShaderType shader, const ShaderOptions &opts);
+    const float *GetCache() const { return mConstantCache; }
+    void UpdateCache(const Transform &trans, int index);
+
     // from the pdb
     // void SetVConstant(VShaderConstant, Transform const &);
     // void SetVConstant(VShaderConstant, Hmx::Rect const &);
@@ -266,19 +274,6 @@ public:
     // void SetPConstant(__int32, void *);
     // void SetPConstant4x3(PShaderConstant, Transform const &);
 
-    const float *GetCache() const { return mConstantCache; }
-    bool CacheShaders() const { return mCacheShaders; }
-    void UpdateCache(const Transform &trans, int index);
-    void SetMeshInfo(int numBones, bool useAO);
-    void SetShaderErrorDisplay(bool override);
-    bool GetShaderErrorDisplay();
-    unsigned long InitShaders();
-    void SetTransform(const Transform &xfm);
-    void Invalidate(ShaderType);
-    void ToggleShowMetaMatErrors() { mShowMetaMatErrors = !mShowMetaMatErrors; }
-    void ToggleShowShaderErrors() { mShowShaderErrors = !mShowShaderErrors; }
-    RndShaderProgram &FindShader(ShaderType shader, const ShaderOptions &opts);
-    void *AllocShader();
     void SetNumTaps(int taps) { mNumTaps = taps; }
     void SetForceCullMode(CullMode mode) { mCull = mode; }
     void SetDepthVolume(bool b) { mDepthVolume = b; }
@@ -339,7 +334,14 @@ public:
     bool AllowPerPixel() const { return mAllowPerPixel; }
     void SetPrecacheOffscreen(bool b) { mPrecacheOffscreen = b; }
     bool GetPrecacheOffscreen() const { return mPrecacheOffscreen; }
+    bool CacheShaders() const { return mCacheShaders; }
+    const std::list<ShaderTree> &ShaderTrees() { return mShaderTrees; }
+    void SetShaderErrorDisplay(bool override);
+    bool GetShaderErrorDisplay();
+    void *AllocShader();
+    void SetShowShaderErrors(bool show) { mShowShaderErrors = show; }
     bool GetShowShaderErrors() const { return mShowShaderErrors; }
+    void SetShowMetaMatErrors(bool show) { mShowMetaMatErrors = show; }
     bool GetShowMetaMatErrors() const { return mShowMetaMatErrors; }
 
 protected:

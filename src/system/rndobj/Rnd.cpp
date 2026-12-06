@@ -891,12 +891,12 @@ DataNode Rnd::OnToggleWatch(const DataArray *) {
 }
 
 DataNode Rnd::OnToggleShowMetaMatErrors(const DataArray *) {
-    TheShaderMgr.ToggleShowMetaMatErrors();
+    TheShaderMgr.SetShowMetaMatErrors(!TheShaderMgr.GetShowMetaMatErrors());
     return 0;
 }
 
 DataNode Rnd::OnToggleShowShaderErrors(const DataArray *) {
-    TheShaderMgr.ToggleShowShaderErrors();
+    TheShaderMgr.SetShowShaderErrors(!TheShaderMgr.GetShowShaderErrors());
     return 0;
 }
 
