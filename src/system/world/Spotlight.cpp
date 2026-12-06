@@ -199,10 +199,10 @@ BEGIN_PROPSYNCS(Spotlight)
     SYNC_PROP(light_can_sort, mLightCanSort)
     SYNC_PROP_MODIFY(target, mTarget, UpdateTransforms())
     SYNC_PROP(target_shadow, mCastShadow)
-    SYNC_PROP_SET(flare_material, mFlare->GetMat(), mFlare->SetMat(_val.Obj<RndMat>()))
+    SYNC_PROP_SET(flare_material, mFlare->Mat(), mFlare->SetMat(_val.Obj<RndMat>()))
     SYNC_PROP(flare_size, mFlare->Sizes())
     SYNC_PROP(flare_range, mFlare->Range())
-    SYNC_PROP_SET(flare_steps, mFlare->GetSteps(), mFlare->SetSteps(_val.Int()))
+    SYNC_PROP_SET(flare_steps, mFlare->Steps(), mFlare->SetSteps(_val.Int()))
     SYNC_PROP_MODIFY(flare_offset, mFlareOffset, UpdateBounds())
     SYNC_PROP_MODIFY(flare_enabled, mFlareEnabled, UpdateFlare())
     SYNC_PROP_SET(
@@ -256,11 +256,11 @@ BEGIN_SAVES(Spotlight)
     bs << mIntensity;
     bs << mDiscMat;
     bs << mDampingConstant;
-    ObjPtr<RndMat> mat(this, mFlare->GetMat());
+    ObjPtr<RndMat> mat(this, mFlare->Mat());
     bs << mat;
     bs << mFlare->Sizes();
     bs << mFlare->Range();
-    bs << mFlare->GetSteps();
+    bs << mFlare->Steps();
     bs << mFlareOffset;
     bs << mFlareEnabled;
     bs << mFlareIsBillboard;
@@ -590,7 +590,7 @@ void Spotlight::DrawShowing() {
         if (beam.mBeam && TheRnd.DrawMode() != Rnd::kDrawOcclusion) {
             beam.mBeam->DrawShowing();
         }
-        if (mFlare && mFlare->GetMat()) {
+        if (mFlare && mFlare->Mat()) {
             mFlare->Draw();
         }
         if (mTarget) {

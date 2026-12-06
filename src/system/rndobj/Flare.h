@@ -28,29 +28,34 @@ public:
     NEW_OBJ(RndFlare)
     REGISTER_OBJ(RndFlare)
 
-    RndMat *GetMat() const { return mMat; }
-    void SetMat(RndMat *mat);
-    Vector2 &Sizes() { return mSizes; }
-    Vector2 &Range() { return mRange; }
-    int GetSteps() const { return mSteps; }
-    void SetSteps(int steps);
-    void SetPointTest(bool);
-    bool GetPointTest() const { return mPointTest; }
-    bool GetAreaTest() const { return mAreaTest; }
-    Hmx::Rect &GetArea() { return mArea; }
     void SetVisible(bool v) {
         SetTestDone();
         mVisible = v;
     }
-    void SetAreaVisible(float area) {
+    bool Visible() const { return mVisible; }
+    void SetSizes(float x, float y) { mSizes.Set(x, y); }
+    Vector2 &Sizes() { return mSizes; }
+    const Vector2 &Sizes() const { return mSizes; }
+    void SetMat(RndMat *mat);
+    RndMat *Mat() const { return mMat; }
+    void SetRange(float x, float y) { mRange.Set(x, y); }
+    Vector2 &Range() { return mRange; }
+    const Vector2 &Range() const { return mRange; }
+    void SetSteps(int steps);
+    int Steps() { return mSteps; }
+    void SetPointTest(bool);
+    bool PointTest() const { return mPointTest; }
+    //  public: void SetAreaTest(bool);
+    bool AreaTest() const { return mAreaTest; }
+    void SetAreaVisible(int area) {
         mAreaVisible = area;
-        mVisible = true;
+        SetTestDone();
     }
+    void SetTestDone() { mTestDone = true; }
+    const Hmx::Rect &Area() const { return mArea; }
 
 protected:
     RndFlare();
-
-    void SetTestDone() { mTestDone = true; }
 
     void CalcScale();
     Hmx::Rect &CalcRect(Vector2 &, float &);

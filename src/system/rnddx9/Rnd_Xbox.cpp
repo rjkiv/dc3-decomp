@@ -938,13 +938,12 @@ void DxRnd::DoPointTests() {
     }
     if (mQueryManager && !TheHiResScreen.Active()) {
         FOREACH (it, mLastPointTests) {
-            unsigned int uiRef;
-            if (mQueryManager->GetQueryResults(it->mQueryIndexPoint, uiRef)) {
-                it->mFlare->SetVisible(uiRef);
+            unsigned int queryResult;
+            if (mQueryManager->GetQueryResults(it->mQueryIndexPoint, queryResult)) {
+                it->mFlare->SetVisible(queryResult);
             }
-            if (mQueryManager->GetQueryResults(it->mQueryIndexPoint, uiRef)) {
-                RndFlare *flare = it->mFlare;
-                flare->SetAreaVisible(uiRef);
+            if (mQueryManager->GetQueryResults(it->mQueryIndexArea, queryResult)) {
+                it->mFlare->SetAreaVisible(queryResult);
             }
         }
 
@@ -957,7 +956,7 @@ void DxRnd::DoPointTests() {
             Transform xfm;
             xfm.Reset();
             TheShaderMgr.SetTransform(xfm);
-            TheShaderMgr.SetVConstant((VShaderConstant)4, Hmx::Matrix4(xfm));
+            TheShaderMgr.SetVConstant(kVShader_ViewProj, Hmx::Matrix4(xfm));
             RndShader::SelectConfig(nullptr, kStandardShader, false);
             mD3DDevice->SetPixelShader(nullptr);
             mD3DDevice->SetFVF(D3DFVF_XYZW | D3DFVF_DIFFUSE);
@@ -973,15 +972,67 @@ void DxRnd::DoPointTests() {
             TheDxRnd.Device()->SetRenderState(D3DRS_POINTSIZE, *(DWORD *)&ptSize);
             TheDxRnd.Device()->SetRenderState(D3DRS_VIEWPORTENABLE, 0);
             TheDxRnd.Device()->SetRenderState(D3DRS_HALFPIXELOFFSET, 1);
+
+            int i = 0;
             FOREACH (it, mPointTests) {
                 TheNgStats->mFlares++;
 
-                unsigned int uiRef;
-                if (mQueryManager->CreateQuery(uiRef)) {
-                    mQueryManager->BeginQuery(uiRef);
-                    mQueryManager->EndQuery(uiRef);
+                RndPointTest &curTest = mLastPointTests[i++];
+                curTest.mFlare = it->flare;
+                curTest.mQueryIndexArea = -1;
+                curTest.mQueryIndexPoint = -1;
+
+                if (curTest.mFlare->PointTest()) {
+                    struct {
+                        D3DVECTOR p;
+                        float q;
+                        unsigned int d;
+                    } vtx;
+
+                    vtx.p.x = it->x;
+                    vtx.p.y = it->y;
+                    vtx.p.z = it->z / 16777214.0f;
+                    vtx.q = 1;
+                    vtx.d = 0;
+
+                    if (mQueryManager->CreateAndBeginQuery(curTest.mQueryIndexPoint)) {
+                        mD3DDevice->DrawVerticesUP(D3DPT_POINTLIST, 1, &vtx, sizeof(vtx));
+                        mQueryManager->EndQuery(curTest.mQueryIndexPoint);
+                    }
+                }
+
+                if (curTest.mFlare->AreaTest()) {
+                    struct {
+                        D3DVECTOR p;
+                        float q;
+                        unsigned int d;
+                    } vtx[4];
+                    const Hmx::Rect &r = curTest.mFlare->Area();
+
+                    vtx[0].p.x = r.x;
+                    vtx[0].p.y = r.y;
+                    vtx[0].p.z = it->z / 16777214.0f;
+                    vtx[0].q = 1;
+                    vtx[0].d = 0;
+                    vtx[1] = vtx[0];
+                    vtx[1].p.y += r.h;
+                    vtx[2] = vtx[0];
+                    vtx[2].p.x += r.w;
+                    vtx[3] = vtx[0];
+                    vtx[3].p.x += r.w;
+                    vtx[3].p.y += r.h;
+
+                    if (mQueryManager->CreateAndBeginQuery(curTest.mQueryIndexArea)) {
+                        mD3DDevice->DrawVerticesUP(
+                            D3DPT_TRIANGLESTRIP, 4, vtx, sizeof(vtx) / 4
+                        );
+                        mQueryManager->EndQuery(curTest.mQueryIndexArea);
+                    }
+                } else {
+                    curTest.mFlare->SetVisible(true);
                 }
             }
+
             sFence = mD3DDevice->InsertFence();
             NgMat::SetCurrent(nullptr);
             TheDxRnd.Device()->SetRenderState(D3DRS_COLORWRITEENABLE, 0xF);
@@ -989,7 +1040,7 @@ void DxRnd::DoPointTests() {
             TheDxRnd.Device()->SetRenderState(D3DRS_HALFPIXELOFFSET, 0);
             if (RndCam::Current()) {
                 TheShaderMgr.SetVConstant(
-                    (VShaderConstant)4, RndCam::Current()->ViewProj()
+                    kVShader_ViewProj, RndCam::Current()->ViewProj()
                 );
             }
         }

@@ -342,7 +342,7 @@ MatShaderOptions GetDefaultMatShaderOpts(const Hmx::Object *obj, RndMat *mat) {
             } else {
                 const RndFlare *flare = dynamic_cast<const RndFlare *>(obj);
                 if (flare) {
-                    if (flare->GetMat() == mat) {
+                    if (flare->Mat() == mat) {
                         opts.shaderType = kDrawRectShader;
                     }
                 }

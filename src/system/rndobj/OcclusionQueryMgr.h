@@ -35,7 +35,13 @@ public:
         OnEndFrame();
     }
 
-    // public: bool CreateAndBeginQuery(uint32_t&);
+    bool CreateAndBeginQuery(unsigned int &queryIndex) {
+        bool created = CreateQuery(queryIndex);
+        if (created) {
+            BeginQuery(queryIndex);
+        }
+        return created;
+    }
 
     void ReleaseQuery(unsigned int queryIndex) {
         if (queryIndex < kMaxQueries) {

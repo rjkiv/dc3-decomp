@@ -31,6 +31,7 @@ public:
         float mMaxZ; // 0x14
     };
     struct RndPointTest {
+        RndPointTest() : mFlare(nullptr), mQueryIndexPoint(-1), mQueryIndexArea(-1) {}
         RndFlare *mFlare; // 0x0
         unsigned int mQueryIndexPoint; // 0x4
         unsigned int mQueryIndexArea; // 0x8

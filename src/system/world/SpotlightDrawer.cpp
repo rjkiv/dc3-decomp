@@ -358,7 +358,7 @@ void SpotlightDrawer::DrawFlares(
     MILO_ASSERT(spotIter != spotEnd, 0x2f4);
     for (; spotIter != spotEnd; ++spotIter) {
         Spotlight *sl = spotIter->mLight;
-        if (sl->Flare() && sl->Flare()->GetMat()) {
+        if (sl->Flare() && sl->Flare()->Mat()) {
             sl->Flare()->Draw();
         }
     }
