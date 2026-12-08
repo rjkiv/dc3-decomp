@@ -909,12 +909,19 @@ struct D3DDevice { /* Size=0x2b00 */
     HRESULT SetVertexShaderConstantF_NotInline(
         UINT StartRegister, const float *pConstantData, UINT Vector4fCount
     );
-    // FIXME: the PendingMask3 variable
     HRESULT SetStreamSource(
         UINT StreamNumber, D3DVertexBuffer *pStreamData, UINT OffsetInBytes, UINT Stride
     ) {
+        // XXX this has to be fake, right?
+        // (theoretically `1 << ((0x5f - StreamNumber) / 3)`)
+        UINT off = ((0x5f - StreamNumber) * 0x5556) >> 16;
         D3DDevice_SetStreamSource(
-            this, StreamNumber, pStreamData, OffsetInBytes, Stride, 1
+            this,
+            StreamNumber,
+            pStreamData,
+            OffsetInBytes,
+            Stride,
+            0x8000000000000000 >> (off + 0x20)
         );
         return S_OK;
     }
