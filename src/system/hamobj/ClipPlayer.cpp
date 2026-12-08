@@ -449,7 +449,8 @@ DataNode ClipPlayer::AnnotatePractice() {
         return 0;
     } else {
         DataArray *arr = new DataArray(0);
-        if (!TheLoadMgr.EditMode() || !TheHamDirector->NoTransitions()) {
+        HamDirector *dir = TheHamDirector;
+        if (!TheLoadMgr.EditMode() || !dir->NoTransitions()) {
             CharClip *c = mIntro;
             if (c) {
                 Annotate(arr, (mB1 + 1) - ClipLength(c), c->Name());
