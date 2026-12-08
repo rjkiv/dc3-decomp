@@ -16,7 +16,7 @@ public:
     struct VertexBufferData {
         VertexBufferData() : mBuffer(0), mSize(0) {}
         ~VertexBufferData() { Release(); }
-        // void GetBuffer(D3DVertexBuffer *&) const;
+        void GetBuffer(D3DVertexBuffer *&buffer) const { buffer = mBuffer; }
         D3DVertexBuffer *GetBuffer() { return mBuffer; }
         const D3DVertexBuffer *GetBuffer() const { return mBuffer; }
         unsigned int GetSize() const { return mSize; }
@@ -27,6 +27,7 @@ public:
         D3DVertexBuffer *mBuffer; // 0x0
         unsigned int mSize; // 0x4
     };
+
     // Hmx::Object
     virtual ~DxMesh();
     OBJ_CLASSNAME(Mesh)
@@ -39,10 +40,6 @@ public:
     virtual int NumVerts() const { return mNumVerts; }
 
     D3DVertexBuffer *GetMultimeshFaces();
-    bool OwnerCanDraw() const {
-        DxMesh *owner = static_cast<DxMesh *>(mGeomOwner.Ptr());
-        return owner->CanDraw();
-    }
 
     NEW_OBJ(DxMesh)
     REGISTER_OBJ(DxMesh)
@@ -58,16 +55,16 @@ protected:
     static D3DVertexDeclaration *sMutableVertexDecl;
     static D3DVertexDeclaration *sMutableSkinnedVertexDecl;
 
-    unsigned int VertSize() const;
-    unsigned int VertFVF() const;
+    float FurWeight(RndMat *);
+    void CacheFurTransform(const Transform &, int, float);
+    bool CheckFurTransformCache();
+    DxMat *DrawFur(DxMat *);
     bool CanDraw() const;
     void Fill(Vert *, Vert *);
     void FillCompressedVerts();
     void SetTransforms();
-    DxMat *DrawFur(DxMat *);
-    bool CheckFurTransformCache();
-    float FurWeight(RndMat *);
-    void CacheFurTransform(const Transform &, int, float);
+    unsigned int VertSize() const;
+    unsigned int VertFVF() const;
 
     std::vector<Transform> mTransformCache; // 0x190
     int mNumVerts; // 0x19c

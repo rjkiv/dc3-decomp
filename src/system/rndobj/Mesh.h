@@ -165,7 +165,7 @@ public:
     virtual void Highlight() { RndDrawable::Highlight(); }
     virtual void LoadVertices(BinStreamRev &);
     virtual void SaveVertices(BinStream &);
-    virtual void DrawFacesInRange(int, int) {}
+    virtual void DrawFacesInRange(int startFace, int numFaces) {}
     /** "Number of faces in the mesh" */
     virtual int NumFaces() const { return mFaces.size(); }
     /** "Number of verts in the mesh" */

@@ -33,8 +33,8 @@ void DxMultiMesh::DrawShowing() {
         if (mMesh->NumBones() != 0) {
             MILO_LOG("MultiMesh: mesh can't be skinned\n");
         } else {
-            DxMesh *mesh = static_cast<DxMesh *>(mMesh.Ptr());
-            if (mesh->OwnerCanDraw() && TheRnd.DrawMode() != Rnd::kDrawOcclusion
+            DxMesh *owner = static_cast<DxMesh *>(mMesh->GeomOwner());
+            if (owner->CanDraw() && TheRnd.DrawMode() != Rnd::kDrawOcclusion
                 && TheRnd.DrawMode() == Rnd::kDrawNormal) {
                 DrawBatchedNewGfx();
             }

@@ -26,6 +26,10 @@
 #include "xdk/d3d9i/d3d9types.h"
 #include <cstddef>
 
+D3DVertexDeclaration *DxMesh::sVertexDecl = nullptr;
+D3DVertexDeclaration *DxMesh::sMutableVertexDecl = nullptr;
+D3DVertexDeclaration *DxMesh::sMutableSkinnedVertexDecl = nullptr;
+
 void DxMesh::VertexBufferData::SetData(D3DVertexBuffer *buffer, unsigned int size) {
     MILO_ASSERT(buffer != NULL, 0x1E);
     MILO_ASSERT(size > 0, 0x1F);
@@ -38,7 +42,7 @@ void DxMesh::VertexBufferData::Release() {
     mSize = 0;
 }
 
-static D3DVERTEXELEMENT9 sVertexElements[] = {
+static D3DVERTEXELEMENT9 gVertexDecl[] = {
     { 0,
      offsetof(CompressedVertex_Xbox, mPosX),
      D3DDECLTYPE_FLOAT3,    D3DDECLMETHOD_DEFAULT,
@@ -70,7 +74,7 @@ static D3DVERTEXELEMENT9 sVertexElements[] = {
     D3DDECL_END()
 };
 
-static D3DVERTEXELEMENT9 sMutableVertexElements[] = {
+static D3DVERTEXELEMENT9 gMutableVertexDecl[] = {
     { 0,
      offsetof(RndMesh::Vert, pos),
      D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT,
@@ -98,7 +102,7 @@ static D3DVERTEXELEMENT9 sMutableVertexElements[] = {
     D3DDECL_END(),
 };
 
-static D3DVERTEXELEMENT9 sMutableSkinnedVertexElements[] = {
+static D3DVERTEXELEMENT9 gMutableSkinnedVertexDecl[] = {
     { 0,
      offsetof(RndMesh::Vert, pos),
      D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT,
@@ -129,18 +133,18 @@ static D3DVERTEXELEMENT9 sMutableSkinnedVertexElements[] = {
 DxMesh::DxMesh() : mNumVerts(0), mNumFaces(0), mIBFaces(0), mIBMultimeshFaces(0) {
     if (!sVertexDecl) {
         HRESULT hr =
-            TheDxRnd.Device()->CreateVertexDeclaration(sVertexElements, &sVertexDecl);
+            TheDxRnd.Device()->CreateVertexDeclaration(gVertexDecl, &sVertexDecl);
         DX_ASSERT(hr, 0xA8);
     }
     if (!sMutableVertexDecl) {
         HRESULT hr = TheDxRnd.Device()->CreateVertexDeclaration(
-            sMutableVertexElements, &sMutableVertexDecl
+            gMutableVertexDecl, &sMutableVertexDecl
         );
         DX_ASSERT(hr, 0xAF);
     }
     if (!sMutableSkinnedVertexDecl) {
         HRESULT hr = TheDxRnd.Device()->CreateVertexDeclaration(
-            sMutableSkinnedVertexElements, &sMutableSkinnedVertexDecl
+            gMutableSkinnedVertexDecl, &sMutableSkinnedVertexDecl
         );
         DX_ASSERT(hr, 0xB5);
     }
@@ -175,34 +179,35 @@ void DxMesh::DrawShowing() {
     DxMesh *owner = static_cast<DxMesh *>(mGeomOwner.Ptr());
     if (owner->CanDraw()) {
         if (owner->Verts().dirty()) {
-            Sync(0x1F);
+            owner->Sync(kVerts);
         }
         if (TheRnd.DrawMode() == Rnd::kDrawVelocity) {
             RndVelocityBuffer::Singleton().DrawMesh(this);
         } else {
             SetTransforms();
-            for (RndMat *it = mMat; it != nullptr;) {
-                if (it->Fur()) {
+            RndMat *it = mMat;
+            do {
+                if (it && it->Fur()) {
                     it = DrawFur(static_cast<DxMat *>(it));
-                } else {
-                    RndMat *next = it->NextPass();
-                    ShaderType t = kStandardShader;
-                    if (mShaderOverride != kMaxShaderTypes) {
-                        t = mShaderOverride;
-                    }
-                    if (TheRnd.DrawMode() == Rnd::kDrawAllWhite) {
-                        t = kAllWhiteShader;
-                    }
-                    RndShader::SelectConfig(it, t, false);
-                    owner->DrawFacesInRange(0, -1);
-                    it = next;
+                    continue;
                 }
-            }
+                RndMat *next = it ? it->NextPass() : nullptr;
+                ShaderType t = kStandardShader;
+                if (mShaderOverride != kMaxShaderTypes) {
+                    t = mShaderOverride;
+                }
+                if (TheRnd.DrawMode() == Rnd::kDrawAllWhite) {
+                    t = kAllWhiteShader;
+                }
+                RndShader::SelectConfig(it, t, false);
+                owner->DrawFacesInRange(0, -1);
+                it = next;
+            } while (it != nullptr);
         }
     }
 }
 
-void DxMesh::DrawFacesInRange(int x, int y) {
+void DxMesh::DrawFacesInRange(int startFace, int numFaces) {
     D3DDevice *device = TheDxRnd.Device();
     if (mMutable) {
         if (!Faces().empty()) {
@@ -223,30 +228,35 @@ void DxMesh::DrawFacesInRange(int x, int y) {
                 &vertData
             );
             DX_ASSERT(hr, 0x35C);
+            void *vertDst = vertData;
+            auto faceSrc = &Faces(0);
+            auto vertSrc = &Verts(0);
             XMemCpyStreaming_WriteCombined(
-                faceData, &Faces(0), Faces().size() * sizeof(Face)
+                faceData, faceSrc, Faces().size() * sizeof(Face)
             );
             XMemCpyStreaming_WriteCombined(
-                vertData, &Verts(0), Verts().size() * sizeof(Vert)
+                vertDst, vertSrc, Verts().size() * sizeof(Vert)
             );
             device->EndIndexedVertices();
             TheNgStats->mFaces += Faces().size();
         }
     } else {
-        if (y == -1) {
-            y = mNumFaces;
+        if (numFaces == -1) {
+            numFaces = mNumFaces;
         }
         device->SetIndices(mIBFaces);
         device->SetStreamSource(0, mVBVerts.GetBuffer(), 0, VertSize());
         device->SetVertexDeclaration(sVertexDecl);
         TheNgStats->mRegMeshes++;
-        TheNgStats->mFaces += y;
+        TheNgStats->mFaces += numFaces;
         if (mNumFaces == 0) {
             MILO_NOTIFY_ONCE(
                 "%s (%s): Trying to draw mesh with no faces", Name(), PathName(this)
             );
         } else {
-            device->DrawIndexedVertices(D3DPT_TRIANGLELIST, 0, x * 3, y * 3);
+            device->DrawIndexedVertices(
+                D3DPT_TRIANGLELIST, 0, startFace * 3, numFaces * 3
+            );
         }
         device->SetIndices(nullptr);
     }
@@ -255,7 +265,7 @@ void DxMesh::DrawFacesInRange(int x, int y) {
 void DxMesh::OnSync(int flags) {
     PhysMemTypeTracker t("D3D(phys):Mesh");
     if (this != mGeomOwner) {
-        if (Mutable() & 0x1F) {
+        if (Mutable() & kVerts) {
             mGeomOwner->Sync(flags);
         }
         return;
@@ -267,7 +277,7 @@ void DxMesh::OnSync(int flags) {
             auto &verts = Verts();
             auto &faces = Faces();
 
-            if (flags & 0x1FU) {
+            if (flags & kVerts) {
                 unsigned int num = 0;
                 unsigned int size = 0;
                 bool b4 = false;
@@ -275,15 +285,13 @@ void DxMesh::OnSync(int flags) {
                 if (mNumVerts != 0) {
                     num = mNumVerts;
                     size = VertSize();
+                } else if (mNumCompressedVerts != 0) {
+                    mNumVerts = mNumCompressedVerts;
+                    num = mNumVerts;
+                    size = VertSize();
+                    b4 = true;
                 } else {
-                    if (mNumCompressedVerts != 0) {
-                        mNumVerts = mNumCompressedVerts;
-                        num = mNumVerts;
-                        size = VertSize();
-                        b4 = true;
-                    } else {
-                        mVBVerts.Release();
-                    }
+                    mVBVerts.Release();
                 }
                 if (!mVBVerts.GetBuffer() || mVBVerts.GetSize() != size * num) {
                     mVBVerts.Release();
@@ -302,7 +310,7 @@ void DxMesh::OnSync(int flags) {
                 }
             }
 
-            if (flags & 0x20) {
+            if (flags & kFaces) {
                 DX_RELEASE(mIBFaces);
                 mNumFaces = faces.size();
                 if (mNumFaces) {
@@ -316,12 +324,12 @@ void DxMesh::OnSync(int flags) {
                 }
             }
 
-            if (!(flags & 0x200U)) {
-                if (!(mMutable & 0x1F)) {
+            if (!(flags & kKeepVertsFaces)) {
+                if (!(mMutable & kVerts)) {
                     mVerts.resize(0);
                     ClearCompressedVerts();
                 }
-                if (!(mMutable & 0x20)) {
+                if (!(mMutable & kFaces)) {
                     mFaces.swap(std::vector<Face>());
                 }
             }
@@ -492,35 +500,36 @@ DxMat *DxMesh::DrawFur(DxMat *mat) {
         } else {
             RndFur *fur = mat->Fur();
             MILO_ASSERT(fur, 0x227);
-            unsigned int numBones = NumBones();
+            int numBones = NumBones();
             if (numBones == 0) {
                 numBones = 1;
             }
             MILO_ASSERT(mTransformCache.size() == numBones, 0x22A);
-            int vsc = 0x5C;
-            for (int i = 0; i < numBones; i++, vsc += 3) {
+            int bones3 = numBones * 3;
+            for (int i = 0; i < numBones; i++) {
                 TheShaderMgr.SetVConstant4x3(
-                    (VShaderConstant)vsc, Hmx::Matrix4(mTransformCache[i])
+                    (VShaderConstant)(kVShader_TransformList0 + bones3 + i * 3),
+                    mTransformCache[i]
                 );
             }
-            fur->Prep(this, mat);
+            fur->Prep(owner, mat);
 
-            static float sDefaultBias = -1;
+            static float bias = -1;
             DWORD mipmapBias12, mipmapBias0;
             TheDxRnd.Device()->GetSamplerState(12, D3DSAMP_MIPMAPLODBIAS, &mipmapBias12);
             TheDxRnd.Device()->GetSamplerState(0, D3DSAMP_MIPMAPLODBIAS, &mipmapBias0);
             TheDxRnd.Device()->SetSamplerState(
-                12, D3DSAMP_MIPMAPLODBIAS, *reinterpret_cast<DWORD *>(&sDefaultBias)
+                12, D3DSAMP_MIPMAPLODBIAS, *reinterpret_cast<DWORD *>(&bias)
             );
             TheDxRnd.Device()->SetSamplerState(
-                0, D3DSAMP_MIPMAPLODBIAS, *reinterpret_cast<DWORD *>(&sDefaultBias)
+                0, D3DSAMP_MIPMAPLODBIAS, *reinterpret_cast<DWORD *>(&bias)
             );
             int numPasses = fur->mNumPasses;
             MILO_ASSERT(numPasses > 0, 0x243);
             DxMat *ret = static_cast<DxMat *>(mat->NextPass());
             for (int i = 0; i < numPasses; i++) {
-                fur->Shell(i, this, mat);
-                DrawFacesInRange(0, -1);
+                fur->Shell(i, owner, mat);
+                owner->DrawFacesInRange(0, -1);
             }
             TheDxRnd.Device()->SetSamplerState(12, D3DSAMP_MIPMAPLODBIAS, mipmapBias12);
             TheDxRnd.Device()->SetSamplerState(0, D3DSAMP_MIPMAPLODBIAS, mipmapBias0);
