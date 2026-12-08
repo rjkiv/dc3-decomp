@@ -67,10 +67,37 @@ VOID XGTileTextureLevel(
     DWORD GpuFormat,
     DWORD Flags,
     VOID *pDestination,
-    const tagPOINT *pPoint,
+    const POINT *pPoint,
     const VOID *pSource,
     UINT RowPitch,
     const RECT *pRect
+);
+void XGUntileTextureLevel(
+    UINT Width,
+    UINT Height,
+    UINT Level,
+    UINT GpuFormat,
+    UINT Flags,
+    void *pDestination,
+    UINT RowPitch,
+    const POINT *pPoint,
+    const void *pSource,
+    const RECT *pRect
+);
+
+HRESULT XGCompressSurface(
+    void *pDestination,
+    UINT DstRowPitch,
+    UINT Width,
+    UINT Height,
+    D3DFORMAT DstFormat,
+    const POINT *pPoint,
+    const void *pSource,
+    UINT SrcRowPitch,
+    D3DFORMAT AlphaRef,
+    const RECT *,
+    UINT,
+    float
 );
 
 void XGGetTextureLayout(

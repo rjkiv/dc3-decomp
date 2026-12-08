@@ -753,10 +753,10 @@ typedef struct tagRECT { /* Size=0x10 */
     /* 0x000c */ INT bottom;
 } RECT, *PRECT, *NPRECT, *LPRECT;
 
-struct tagPOINT { /* Size=0x8 */
+typedef struct tagPOINT { /* Size=0x8 */
     /* 0x0000 */ INT x;
     /* 0x0004 */ INT y;
-};
+} POINT;
 
 typedef struct _D3DLOCKED_BOX { /* Size=0xc */
     /* 0x0000 */ INT RowPitch;

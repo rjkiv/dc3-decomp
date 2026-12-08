@@ -949,6 +949,60 @@ void DxRnd::FinishPostProcess() {
     SavePostBuffer();
 }
 
+void DxRnd::ReleaseAutoRelease() {
+    mD3DDevice->SetVertexShader(nullptr);
+    mD3DDevice->SetPixelShader(nullptr);
+    mD3DDevice->SetIndices(nullptr);
+    for (int i = 0; i < 16; i++) {
+        mD3DDevice->SetTexture(i, nullptr);
+    }
+    for (int i = 0; i < 4; i++) {
+        // FIXME: D3DDevice_SetStreamSource's parameters
+        mD3DDevice->SetStreamSource(i, nullptr, 0, 0);
+    }
+
+    std::vector<D3DResource *> keep;
+    FOREACH (it, mAutoRel) {
+        if ((*it)->IsSet(mD3DDevice)) {
+            keep.push_back(*it);
+        } else if (*it) {
+            (*it)->Release();
+            *it = nullptr;
+        }
+    }
+    mAutoRel.clear();
+    mAutoRel.swap(keep);
+
+    std::vector<D3DBaseTexture *> texKeep;
+    FOREACH (it, mAutoDel) {
+        D3DBaseTexture *tex = *it;
+        if (tex) {
+            if (tex->IsSet(mD3DDevice)) {
+                texKeep.push_back(tex);
+            } else {
+                UINT baseAddress;
+                XGGetTextureLayout(
+                    tex,
+                    &baseAddress,
+                    nullptr,
+                    nullptr,
+                    nullptr,
+                    0,
+                    nullptr,
+                    nullptr,
+                    nullptr,
+                    nullptr,
+                    0
+                );
+                PhysicalFreeTracked((void *)baseAddress, __FILE__, 0x452, "");
+                delete tex;
+            }
+        }
+    }
+    mAutoDel.clear();
+    mAutoDel.swap(texKeep);
+}
+
 void DxRnd::DoPointTests() {
     static DWORD sFence = -1;
     if (sFence != -1) {

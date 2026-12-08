@@ -13,7 +13,7 @@ public:
     RefRes() : mRefCount(0), mData(0) {}
     unsigned int RefCount() const { return mRefCount; }
     void AddRef() { mRefCount++; }
-    // bool RemoveRef();
+    bool RemoveRef() { return --mRefCount == 0; }
     T *&Data() { return mData; }
 };
 
@@ -51,7 +51,18 @@ public:
         res.AddRef();
     }
 
-    bool ReleaseRes(Hmx::CRC);
+    bool ReleaseRes(Hmx::CRC key) {
+        auto it = mResources.find(key);
+        if (it != mResources.end()) {
+            if (it->second.RemoveRef()) {
+                OnReleaseResource(it->second.Data());
+                mResources.erase(it);
+            }
+            return true;
+        } else {
+            return false;
+        }
+    }
 
 protected:
     std::map<Hmx::CRC, RefRes<T> > mResources; // 0x4

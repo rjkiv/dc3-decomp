@@ -4,9 +4,23 @@
 #include "rndobj/Tex.h"
 #include "xdk/D3D9.h"
 #include "xdk/d3d9i/d3d9.h"
+#include "xdk/d3d9i/d3d9types.h"
 
 class DxTex : public RndTex, public DxObject {
 public:
+    struct LockInfo {
+        D3DLOCKED_RECT mRect; // 0x0
+        D3DSurface *mSurface; // 0x8
+        int mFlags; // 0xc
+
+        LockInfo() : mRect(), mSurface(nullptr), mFlags(0) {}
+        void Clear() {
+            memset(&mRect, 0, sizeof(D3DLOCKED_RECT));
+            mSurface = nullptr;
+            mFlags = 0;
+        }
+    };
+
     virtual ~DxTex();
     OBJ_CLASSNAME(Tex)
     OBJ_SET_TYPE(Tex)
@@ -49,15 +63,14 @@ protected:
     virtual void PresyncBitmap() { ResetSurfaces(); }
     virtual void SyncBitmap();
 
+private:
     D3DFORMAT mFormat; // 0x7c
     D3DTexture *mTexture; // 0x80
-    int unk84;
+    int mMaxMipLevel; // 0x84
     D3DSurface *mRenderTarget; // 0x88
-    D3DSurface *mDepthRT; // 0x8c
-    int unk90;
-    D3DTexture *unk94[2];
-    D3DLOCKED_RECT unk9c; // 0x9c
-    D3DSurface *unka4; // 0xa4
-    int unka8;
-    bool unkac;
+    D3DSurface *mDepthSurface; // 0x8c
+    int mCurrentMovie; // 0x90
+    D3DTexture *mMovieTexture[2]; // 0x94
+    LockInfo mLockInfo; // 0x9c
+    bool mOverlapsFrameBufferEDRAM; // 0xac
 };

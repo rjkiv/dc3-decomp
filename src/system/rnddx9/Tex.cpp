@@ -8,6 +8,7 @@
 #include "obj/Dir.h"
 #include "os/Debug.h"
 #include "rnddx9/Rnd.h"
+#include "rnddx9/TexMgr.h"
 #include "rndobj/Mat.h"
 #include "rndobj/Mat_NG.h"
 #include "rndobj/Rnd.h"
@@ -25,11 +26,11 @@
 std::vector<DxTex *> gAllTextures;
 
 DxTex::DxTex()
-    : mFormat((D3DFORMAT)-1), mTexture(0), unk84(0), mRenderTarget(0), mDepthRT(0),
-      unk90(0), unk9c(), unka4(0), unka8(0), unkac(0) {
+    : mFormat((D3DFORMAT)-1), mTexture(0), mMaxMipLevel(0), mRenderTarget(0),
+      mDepthSurface(0), mCurrentMovie(0), mOverlapsFrameBufferEDRAM(0) {
     gAllTextures.push_back(this);
     for (int i = 0; i < 2; i++) {
-        unk94[i] = 0;
+        mMovieTexture[i] = 0;
     }
 }
 
@@ -42,20 +43,18 @@ DxTex::~DxTex() {
 
 void DxTex::UnlockBitmap() {
     if (mTexture) {
-        if (unka4) {
-            unka4->UnlockRect();
-            if (unka4) {
-                unka4->Release();
-                unka4 = nullptr;
+        if (mLockInfo.mSurface) {
+            mLockInfo.mSurface->UnlockRect();
+            if (mLockInfo.mSurface) {
+                mLockInfo.mSurface->Release();
+                mLockInfo.mSurface = nullptr;
             }
-            if ((unka8 & 4) > 0) {
+            if ((mLockInfo.mFlags & 4) > 0) {
                 HRESULT hr = D3DXFilterTexture(mTexture, nullptr, -1, -1);
                 DX_ASSERT(hr, 0x618);
             }
         }
-        memset(&unk9c, 0, sizeof(D3DLOCKED_RECT));
-        unka4 = nullptr;
-        unka8 = 0;
+        mLockInfo.Clear();
     }
 }
 
@@ -66,7 +65,7 @@ void DxTex::MakeDrawTarget() {
         TheDxRnd.Device()->SetPredication(3);
         TheDxRnd.Device()->SetRenderTarget(0, mRenderTarget);
         if (mType != kDepthVolumeMap) {
-            TheDxRnd.Device()->SetDepthStencilSurface(mDepthRT);
+            TheDxRnd.Device()->SetDepthStencilSurface(mDepthSurface);
         } else {
             TheDxRnd.Device()->SetDepthStencilSurface(nullptr);
         }
@@ -174,7 +173,7 @@ D3DSurface *DxTex::GetRT() {
     }
 }
 
-D3DSurface *DxTex::GetDepthRT() { return mDepthRT; }
+D3DSurface *DxTex::GetDepthRT() { return mDepthSurface; }
 
 D3DSurface *DxTex::GetSurfaceLevel(int level) {
     D3DSurface *ret;
@@ -187,37 +186,177 @@ D3DSurface *DxTex::GetMovieSurface() {
     if (!(mType & kMovie)) {
         return nullptr;
     } else {
-        mTexture = unk94[unk90];
+        mTexture = mMovieTexture[mCurrentMovie];
         return GetSurfaceLevel(0);
     }
 }
 
 void DxTex::SwapMovieSurface() {
     MILO_ASSERT((mType & kMovie) > 0, 0x2F5);
-    unk90 = (unk90 + 1) % 2;
-    mTexture = unk94[unk90];
+    mCurrentMovie = (mCurrentMovie + 1) % 2;
+    mTexture = mMovieTexture[mCurrentMovie];
 }
 
 void DxTex::ResetSurfaces() {
     for (int i = 0; i < 2; i++) {
-        if (mTexture == unk94[i]) {
+        if (mTexture == mMovieTexture[i]) {
             mTexture = nullptr;
         }
-        DX_RELEASE(unk94[i]);
+        DX_RELEASE(mMovieTexture[i]);
     }
-    DX_DELETE(mTexture);
+    if ((IsRenderTarget() && mNumMips != 0) || (IsMovieTexture() && mType & 0x20)
+        || (mType & kScratch || mType & kRegularLinear)) {
+        DX_DELETE(mTexture);
+    }
+    if (mType & (kDeviceTexture | kScratch | kMovie)) {
+        mTexture = nullptr;
+    }
+    if (!TheDxTexMgr.ReleaseRes(mBitmapName)) {
+        DX_RELEASE(mTexture);
+    } else {
+        mTexture = nullptr;
+    }
+    DX_RELEASE(mRenderTarget);
+    DX_RELEASE(mDepthSurface);
 }
+
+struct MipCompress { /* Size=0x58 */
+    /* 0x0000 */ D3DSurface *srcSurface;
+    /* 0x0004 */ D3DLOCKED_RECT srcRect;
+    /* 0x000c */ D3DSURFACE_DESC srcDesc;
+    /* 0x002c */ D3DSurface *dstSurface;
+    /* 0x0030 */ D3DLOCKED_RECT dstRect;
+    /* 0x0038 */ D3DSURFACE_DESC dstDesc;
+};
+
+class CompressDesc { /* Size=0x594 */
+public:
+    /* 0x0000 */ D3DTexture *dstTexture;
+    /* 0x0004 */ RndTex::AlphaCompress alphaCompress;
+    /* 0x0008 */ int mipLevel;
+    /* 0x000c */ D3DFORMAT dstFormat;
+    /* 0x0010 */ char *midBits;
+    /* 0x0014 */ MipCompress mips[16];
+};
 
 void *DxTex::StartCompress(AlphaCompress ac) {
     MILO_ASSERT(mTexture, 0x15A);
     for (int i = 0; i < 16; i++) {
         TheShaderMgr.SetPConstant((PShaderConstant)i, (RndTex *)nullptr);
     }
+    CompressDesc *desc;
     {
         MemDoTempAllocations tmp;
+        // no operator new overload
+        desc = (CompressDesc *)MemAlloc(
+            sizeof(CompressDesc), __FILE__, 0x14B, "CompressDesc"
+        );
     }
-    UINT numLevels = mTexture->GetLevelCount();
-    return 0;
+    desc->alphaCompress = ac;
+    desc->dstFormat = ac == kBetterQualityAlpha ? D3DFMT_LIN_DXT5 : D3DFMT_LIN_DXT1;
+    desc->mipLevel = 0;
+    int numLevels = mTexture->GetLevelCount();
+    HRESULT hr = TheDxRnd.Device()->CreateTexture(
+        mWidth, mHeight, numLevels, 0, desc->dstFormat, 0, &desc->dstTexture, nullptr
+    );
+    DX_ASSERT(hr, 0x16C);
+    MILO_ASSERT(numLevels < 16, 0x16F);
+    for (int i = 0; i < numLevels; i++) {
+        auto &mip = desc->mips[i];
+        HRESULT hr = mTexture->GetSurfaceLevel(i, &mip.srcSurface);
+        DX_ASSERT(hr, 0x174);
+        mip.srcSurface->LockRect(&mip.srcRect, nullptr, 0x10);
+        mip.srcSurface->GetDesc(&mip.srcDesc);
+        hr = desc->dstTexture->GetSurfaceLevel(i, &mip.dstSurface);
+        DX_ASSERT(hr, 0x179);
+        mip.dstSurface->LockRect(&mip.dstRect, nullptr, 0);
+        mip.dstSurface->GetDesc(&mip.dstDesc);
+    }
+    {
+        MemDoTempAllocations tmp;
+        int w = desc->mips[0].srcDesc.Width * 4;
+        int h = desc->mips[0].srcDesc.Height;
+        desc->midBits = (char *)MemAlloc(h * w, __FILE__, 0x183, "compress");
+    }
+    return desc;
+}
+
+void DxTex::DoCompress(void *p) {
+    CompressDesc *desc = (CompressDesc *)p;
+    int numLevels = mTexture->GetLevelCount();
+    for (int i = 0; i < numLevels; i++) {
+        auto &mip = desc->mips[i];
+        int rowPitch = mip.srcDesc.Width * 4;
+        XGUntileTextureLevel(
+            mip.srcDesc.Width,
+            mip.srcDesc.Height,
+            desc->mipLevel,
+            mFormat & 0x3F,
+            1,
+            desc->midBits,
+            rowPitch,
+            nullptr,
+            mip.srcRect.pBits,
+            nullptr
+        );
+        if (desc->alphaCompress == kNoAlpha) {
+            unsigned int *bits = (unsigned int *)desc->midBits;
+            unsigned int *bitsEnd = bits + mip.srcDesc.Width * mip.srcDesc.Height;
+            for (; bits < bitsEnd; bits++) {
+                *bits |= 0xFF000000;
+            }
+        }
+        XGCompressSurface(
+            mip.dstRect.pBits,
+            mip.dstRect.Pitch,
+            mip.dstDesc.Width,
+            mip.dstDesc.Height,
+            desc->dstFormat,
+            nullptr,
+            desc->midBits,
+            rowPitch,
+            D3DFMT_LIN_A8R8G8B8,
+            nullptr,
+            0,
+            0.5f
+        );
+    }
+}
+
+void DxTex::FinishCompress(void *handle) {
+    CompressDesc *desc = (CompressDesc *)handle;
+    MemFree(desc->midBits);
+    int numLevels = mTexture->GetLevelCount();
+    for (int i = 0; i < numLevels; i++) {
+        auto &mip = desc->mips[i];
+        mip.srcSurface->UnlockRect();
+        mip.dstSurface->UnlockRect();
+        if (mip.dstSurface) {
+            mip.dstSurface->Release();
+            mip.dstSurface = nullptr;
+        }
+        if (mip.srcSurface) {
+            mip.srcSurface->Release();
+            mip.srcSurface = nullptr;
+        }
+    }
+    if (mTexture) {
+        mTexture->Release();
+        mTexture = nullptr;
+    }
+    mFormat = desc->dstFormat;
+    mTexture = desc->dstTexture;
+    if (mRenderTarget) {
+        mRenderTarget->Release();
+        mRenderTarget = nullptr;
+    }
+    if (mDepthSurface) {
+        mDepthSurface->Release();
+        mDepthSurface = nullptr;
+    }
+    mType = kRegular;
+    mBpp = desc->alphaCompress == kBetterQualityAlpha ? 8 : 4;
+    MemFree(desc, __FILE__, 0x14B, "CompressDesc");
 }
 
 void DxTex::ResolveMipChain() {
@@ -233,7 +372,7 @@ void DxTex::ResolveMipChain() {
         );
         MILO_ASSERT(!mRenderTarget, 0x237);
         TheDxRnd.Device()->SetRenderTarget(0, nullptr);
-        TheDxRnd.Device()->SetDepthStencilSurface(mDepthRT);
+        TheDxRnd.Device()->SetDepthStencilSurface(mDepthSurface);
         TheDxRnd.Device()->SetSamplerState(0, D3DSAMP_MINFILTER, 1);
         TheDxRnd.Device()->SetSamplerState(0, D3DSAMP_MAGFILTER, 1);
         TheDxRnd.Device()->SetSamplerState(0, D3DSAMP_MIPFILTER, 1);
