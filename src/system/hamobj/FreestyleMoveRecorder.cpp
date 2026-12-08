@@ -449,9 +449,11 @@ float FreestyleMoveRecorder::GetScore(
         return 1;
     } else {
         bool validOverride = overrideTime != -1;
-        float f7 = validOverride ? mPlayTime : overrideTime;
-        f7 *= 1000;
-        UpdateRecordingAttempt(liveSkel, f7);
+        float f7 = mPlayTime;
+        if (validOverride) {
+            f7 = overrideTime;
+        }
+        UpdateRecordingAttempt(liveSkel, f7 * 1000);
         FreestyleMoveFrame *frames;
         int numFrames;
         if (compareDancerFrames) {
@@ -464,13 +466,11 @@ float FreestyleMoveRecorder::GetScore(
         // i'm sure this is probably one big Max or something
         int i2 = Max(0, numFrames - 1);
         int i4 = (int)(mFrameRate * f7) - 2;
-        if (i4 <= i2) {
-            i2 = Max(i4, 0);
-        }
-        sLastComparedDancerSkel.Set(frames[i2].mSkeleton);
+        int idx = i4 <= i2 ? Max(i4, 0) : i2;
+        sLastComparedDancerSkel.Set(frames[idx].mSkeleton);
         FreestyleFrameScores &scores = mFrameScoreSlots[historySlot];
         if (liveSkel && liveSkel->IsTracked()) {
-            CalcFrameScore(scores, frames, numFrames, liveSkel, f7 - 100);
+            CalcFrameScore(scores, frames, numFrames, liveSkel, f7 * 1000 - 100);
         }
         float total = 0;
         for (int i = 0; i < scores.mNumFrames; i++) {
