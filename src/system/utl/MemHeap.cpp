@@ -368,3 +368,36 @@ int *MemHeap::Truncate(int *ptr, int size, int &outSize) {
     outSize = *header >> 8;
     return ptr;
 }
+
+int MemHeap::Free(int *iMem) {
+    if (iMem < mStart
+        || iMem
+            >= reinterpret_cast<int *>(reinterpret_cast<char *>(mStart) + mSizeWords * 4))
+        return 0;
+    unsigned int *header = reinterpret_cast<unsigned int *>(iMem) - 1;
+    unsigned int word = *header;
+    int result = (word >> 8) * 4;
+    FreeBlock *next = mFreeBlockChain;
+    FreeBlock *prev = nullptr;
+    while (next != nullptr) {
+        if (next >= reinterpret_cast<FreeBlock *>(header))
+            break;
+        prev = next;
+        next = next->NextBlock();
+    }
+    FreeBlock *block = reinterpret_cast<FreeBlock *>(
+        reinterpret_cast<char *>(header) - (((word >> 4) & 0xfU) << 2)
+    );
+    InsertFreeBlock(block, *header >> 8, prev, next, gTimeStamp++);
+    if (mDebugLevel >= 1) {
+        int *end = reinterpret_cast<int *>(block) + block->SizeWords();
+        for (int *p = reinterpret_cast<int *>(block) + 3; p < end; p++) {
+            *p = 0xDEADDEAD;
+        }
+    }
+    if (next != nullptr)
+        block->AttemptMerge(next, mDebugLevel);
+    if (prev != nullptr)
+        prev->AttemptMerge(block, mDebugLevel);
+    return result;
+}
