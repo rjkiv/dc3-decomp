@@ -244,7 +244,7 @@ void OriginalChoreoRemixer::BridgeGapsInMoveParents(int difficulty) {
                     }
                 }
                 if (!found) {
-                    if (curSet.size() == 0) {
+                    if (curSet.empty()) {
                         if (curMoveParentByDiff->mNext.size() != 0) {
                             found = curMoveParentByDiff->mNext.front();
                         } else {
