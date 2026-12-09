@@ -333,3 +333,38 @@ int MemHeap::GetAlignWords(int iAlignBytes) {
     int result = i1 + i2 - 2;
     return Max(0, result);
 }
+
+int *MemHeap::Truncate(int *ptr, int size, int &outSize) {
+    if (ptr < mStart || ptr >= mStart + mSizeWords)
+        return nullptr;
+    unsigned int *header = reinterpret_cast<unsigned int *>(ptr) - 1;
+    unsigned int word = *header;
+    unsigned int padWords = (word >> 4) & 0xF;
+    unsigned int allocWords = word >> 8;
+    int truncWords = (allocWords - padWords) - size - 1;
+    MILO_ASSERT(truncWords >= 0, 0x1a8);
+    if (truncWords > 8) {
+        FreeBlock *next = mFreeBlockChain;
+        FreeBlock *prev = nullptr;
+        while (next != nullptr) {
+            if (next >= reinterpret_cast<FreeBlock *>(header))
+                break;
+            prev = next;
+            next = next->NextBlock();
+        }
+        FreeBlock *block = reinterpret_cast<FreeBlock *>(ptr + size);
+        InsertFreeBlock(block, truncWords, prev, next, gTimeStamp++);
+        if (mDebugLevel >= 1) {
+            int *end = reinterpret_cast<int *>(block) + block->SizeWords();
+            for (int *p = reinterpret_cast<int *>(block) + 3; p < end; p++) {
+                *p = 0xDEADDEAD;
+            }
+        }
+        if (next != nullptr)
+            block->AttemptMerge(next, mDebugLevel);
+        unsigned int old = *header;
+        *header = ((old - (truncWords << 8)) & 0xFFFFFF00U) | (old & 0xFFU);
+    }
+    outSize = *header >> 8;
+    return ptr;
+}
