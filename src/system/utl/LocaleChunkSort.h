@@ -13,9 +13,9 @@ namespace LocaleChunkSort {
 
     template <int N>
     int FastSort(const void *node0, const void *node1) {
-        const DataNode *anode = (const DataNode *)node0;
         const DataNode *bnode = (const DataNode *)node1;
-        for (int i = 0; i < N; i++, bnode++) {
+        const DataNode *anode = (const DataNode *)node0;
+        for (int i = 0; i < N; i++) {
             if (anode[i].IntValue() < bnode[i].IntValue()) {
                 return -1;
             }
