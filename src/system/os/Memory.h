@@ -18,3 +18,5 @@ void *PhysicalAllocTracked(
     unsigned long size, unsigned long flags, const char *file, int line, const char *type
 );
 void PhysicalFreeTracked(void *ptr, const char *file, int line, const char *type);
+
+void *PhysicalAlloc(unsigned long size);
