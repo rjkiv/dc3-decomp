@@ -377,7 +377,7 @@
             "system/hamobj/MoveMgr.cpp": "Matching",
             "system/hamobj/MoveParent.cpp": "Matching",
             "system/hamobj/MoveVariant.cpp": "Matching",
-            "system/hamobj/OriginalChoreoRemixer.cpp": "NonMatching",
+            "system/hamobj/OriginalChoreoRemixer.cpp": "Matching",
             "system/hamobj/PhotoSpotlightPositioner.cpp": "Matching",
             "system/hamobj/Pose.cpp": "Matching",
             "system/hamobj/PoseFatalities.cpp": "Matching",
