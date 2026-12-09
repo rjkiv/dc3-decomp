@@ -6,6 +6,8 @@
 #include "utl/BinStream.h"
 #include "rndobj/Utl.h"
 
+static const float kScale = 144;
+
 #pragma region CharIKHand
 
 CharIKHand::CharIKHand()
@@ -103,10 +105,11 @@ BEGIN_LOADS(CharIKHand)
     LOAD_SUPERCLASS(Hmx::Object)
     LOAD_SUPERCLASS(CharWeightable)
     d >> mHand;
-    if (d.rev > 4)
+    if (d.rev > 4) {
         d >> mFinger;
-    else
-        mFinger = 0;
+    } else {
+        mFinger = nullptr;
+    }
     if (d.rev < 3) {
         ObjPtr<RndTransformable> tPtr(this, 0);
         d >> tPtr;
@@ -116,33 +119,37 @@ BEGIN_LOADS(CharIKHand)
         ObjPtrList<RndTransformable> tList(this, kObjListNoNull);
         d >> tList;
         mTargets.clear();
-        for (ObjPtrList<RndTransformable>::iterator it = tList.begin(); it != tList.end();
-             ++it) {
+        FOREACH (it, tList) {
             ObjPtr<RndTransformable> tPtr(this, *it);
             mTargets.push_back(IKTarget(ObjPtr<RndTransformable>(tPtr), 0));
         }
-    } else
+    } else {
         d >> mTargets;
+    }
 
     d >> mOrientation;
     d >> mStretch;
-    if (d.rev > 1)
+    if (d.rev > 1) {
         d >> mScalable;
-    else
+    } else {
         mScalable = false;
+    }
 
-    if (d.rev > 3)
+    if (d.rev > 3) {
         d >> mMoveElbow;
-    else
+    } else {
         mMoveElbow = true;
+    }
 
-    if (d.rev > 5)
+    if (d.rev > 5) {
         d >> mElbowSwing;
-    else
+    } else {
         mElbowSwing = 0.0f;
+    }
 
-    if (d.rev > 6)
+    if (d.rev > 6) {
         d >> mAlwaysIK;
+    }
     if (d.rev > 7) {
         d >> mConstrainWrist;
         d >> mWristRadians;
@@ -161,6 +168,69 @@ BEGIN_LOADS(CharIKHand)
         d >> mPullShoulder;
     SetHand(mHand);
 END_LOADS
+
+void CharIKHand::Highlight() {
+    float weights[16];
+
+    float weight = Weight();
+    if (weight && mHand && !mTargets.empty()) {
+        if (mTargets.size() != 1) {
+            float f14 = 0;
+            int i = 0;
+            for (auto it = mTargets.begin(); it != mTargets.end(); ++it, ++i) {
+                RndTransformable *t = it->targetTrans;
+                if (t) {
+                    float wt = kScale / LengthSquared(t->LocalXfm().v);
+                    weights[i] = wt;
+                    f14 += wt;
+                }
+            }
+
+            float leftover = 0;
+            if (f14 < 1) {
+                leftover = (1 - f14) * weight;
+                weight -= leftover;
+            }
+
+            TheRnd.DrawString(
+                MakeString("weight %g", weight),
+                Vector2(100, 100),
+                Hmx::Color(1, 1, 1),
+                true
+            );
+            TheRnd.DrawString(
+                MakeString("leftover %g", leftover),
+                Vector2(100, 114),
+                Hmx::Color(1, 1, 1),
+                true
+            );
+
+            int j = 0;
+            for (auto it = mTargets.begin(); it != mTargets.end(); ++it, ++j) {
+                float div = weights[j] / f14;
+                if (it->targetTrans) {
+                    const Transform &xfm = it->targetTrans->WorldXfm();
+                    TheRnd.DrawString(
+                        MakeString("%s %g", it->targetTrans->Name(), weight * div),
+                        Vector2(100, (j + 2) * 14.0f + 100.0f),
+                        Hmx::Color(1, 1, 1),
+                        true
+                    );
+                    UtilDrawAxes(xfm, 1, Hmx::Color(1, 1, 1));
+                    UtilDrawSphere(xfm.v, div, Hmx::Color(1, 0, 0), nullptr);
+                    TheRnd.DrawLine(
+                        xfm.v,
+                        it->targetTrans->TransParent()->WorldXfm().v,
+                        Hmx::Color(1, 0, 0),
+                        false
+                    );
+                }
+            }
+        }
+        UtilDrawAxes(mHand->WorldXfm(), 1, Hmx::Color(1, 1, 1));
+        UtilDrawSphere(mHand->WorldXfm().v, 1, Hmx::Color(0, 1, 0), nullptr);
+    }
+}
 
 void CharIKHand::SetHand(RndTransformable *t) {
     mHand = t;
@@ -205,8 +275,7 @@ void CharIKHand::PollDeps(
     changedBy.push_back(mHand);
     change.push_back(mFinger);
     changedBy.push_back(mFinger);
-    for (ObjVector<IKTarget>::iterator it = mTargets.begin(); it != mTargets.end();
-         ++it) {
+    FOREACH (it, mTargets) {
         changedBy.push_back(it->targetTrans);
     }
     if (mMoveElbow && mHand) {
