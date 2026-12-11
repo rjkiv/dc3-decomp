@@ -197,7 +197,7 @@
             "system/char/CharClipGroup.cpp": "Matching",
             "system/char/CharClipSet.cpp": "Matching",
             "system/char/CharCollide.cpp": "Matching",
-            "system/char/CharCuff.cpp": "NonMatching",
+            "system/char/CharCuff.cpp": "Matching",
             "system/char/CharDriver.cpp": "Matching",
             "system/char/CharDriverMidi.cpp": "Matching",
             "system/char/CharEyeDartRuleset.cpp": "Matching",
