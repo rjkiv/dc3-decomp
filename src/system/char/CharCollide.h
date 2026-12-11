@@ -38,12 +38,13 @@ public:
     NEW_OBJ(CharCollide)
     REGISTER_OBJ(CharCollide)
 
-    void SyncShape();
-    void CopyOriginalToCur();
-
-    const Vector3 &Axis() const { return mAxis; }
     Shape GetShape() const { return mShape; }
     float Radius() const { return mCurRadii[0]; }
+    float Radius2() const { return mCurRadii[1]; }
+    float MinLength() const { return mCurLengths[0]; }
+    float MaxLength() const { return mCurLengths[1]; }
+    int Flags() const { return mFlags; }
+    const Vector3 &Axis() const { return mAxis; }
 
     float GetRadius(const Vector3 &v1, Vector3 &vout) const {
         Subtract(v1, mPos, vout);
@@ -71,9 +72,17 @@ public:
         }
     }
 
+    //   public: void Deform();
+    void ClearMesh() { mMesh = nullptr; }
+    RndMesh *GetMesh() const { return mMesh; }
+
 protected:
     CharCollide();
-    int NumSpheres(Shape) const;
+
+    void SyncShape();
+    // protected: void MakeSpheres(Sphere*, float*, float*, const Transform&);
+    int NumSpheres() const;
+    void CopyOriginalToCur();
 
     /** "Type of collision" */
     Shape mShape; // 0xc0

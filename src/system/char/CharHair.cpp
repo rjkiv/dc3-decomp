@@ -5,6 +5,8 @@
 #include "math/Mtx.h"
 #include "math/Rot.h"
 #include "math/Trig.h"
+#include "math/Utl.h"
+#include "math/Vec.inl"
 #include "obj/Object.h"
 #include "obj/Task.h"
 #include "rndobj/Poll.h"
@@ -359,10 +361,10 @@ void CharHair::SetCloth(bool b) {
     for (int i = 0; i < mStrands.size(); i++) {
         int mod = Mod(i + 1, mStrands.size());
         Strand &modidx = mStrands[mod];
-        for (int j = 0; j < (unsigned int)mStrands[i].NumPoints(); j++) {
-            Point &point = mStrands[i].PointAt(j);
-            bool cond = b && j < (unsigned int)modidx.NumPoints();
-            point.sideLength = cond ? Distance(point.pos, modidx.PointAt(j).pos) : -1.0f;
+        for (int j = 0; j < mStrands[i].Points().size(); j++) {
+            Point &point = mStrands[i].Points()[j];
+            bool cond = b && j < modidx.Points().size();
+            point.sideLength = cond ? Distance(point.pos, modidx.Points()[j].pos) : -1.0f;
         }
     }
 }
@@ -669,10 +671,65 @@ void CharHair::Hookup(ObjPtrList<CharCollide> &collides) {
         Strand &curStrand = mStrands[i];
         if (curStrand.Root()) {
             for (int j = 0; j < curStrand.Points().size(); j++) {
-                curStrand.PointAt(j).collides.clear();
+                curStrand.Points()[j].collides.clear();
             }
+
             FOREACH (it, collides) {
-                // more...
+                CharCollide *cur = *it;
+
+                bool b9 = cur->Flags() == 0 && curStrand.HookupFlags() == 0;
+
+                if (curStrand.HookupFlags() & cur->Flags() || b9) {
+                    cur->SyncWorldState();
+
+                    Vector3 center = cur->WorldXfm().v;
+                    float radius = kHugeFloat;
+
+                    if (cur->Flags() != 0) {
+                        switch (cur->GetShape()) {
+                        case CharCollide::kPlane:
+                            break;
+                        case CharCollide::kSphere:
+                        case CharCollide::kInsideSphere:
+                            radius = cur->Radius();
+                            break;
+                        case CharCollide::kCigar:
+                        case CharCollide::kInsideCigar: {
+                            Vector3 start;
+                            ScaleAdd(
+                                cur->WorldXfm().v,
+                                cur->WorldXfm().m.x,
+                                cur->MinLength() - cur->Radius(),
+                                start
+                            );
+                            Vector3 end;
+                            ScaleAdd(
+                                cur->WorldXfm().v,
+                                cur->WorldXfm().m.x,
+                                cur->MaxLength() + cur->Radius2(),
+                                end
+                            );
+                            Interp(start, end, 0.5f, center);
+                            radius = Distance(start, end) / 2;
+                            break;
+                        }
+                        default:
+                            break;
+                        }
+                    }
+
+                    float f22 = Distance(center, curStrand.Root()->WorldXfm().v) - radius;
+                    for (int j = 0; j < curStrand.Points().size(); j++) {
+                        Point &pt = curStrand.Points()[j];
+                        f22 -= pt.length;
+                        if (Max(pt.radius, pt.outerRadius) > f22) {
+                            pt.collides.push_back(cur);
+                            if (mCollides.find(cur) == mCollides.end()) {
+                                mCollides.push_back(cur);
+                            }
+                        }
+                    }
+                }
             }
         }
     }

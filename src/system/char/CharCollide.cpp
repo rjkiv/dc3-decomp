@@ -149,7 +149,7 @@ void CharCollide::Highlight() {
         break;
     }
     if (mMesh) {
-        int l7 = NumSpheres(mShape) * 4;
+        int l7 = NumSpheres() * 4;
         for (int i = 0; i < l7; i++) {
             UtilDrawSphere(
                 mMesh->Verts()[mVertData[i].vertIndex].pos,
@@ -173,10 +173,10 @@ void CharCollide::CopyOriginalToCur() {
     memcpy(mCurLengths, mOriginalLengths, 8);
 }
 
-int CharCollide::NumSpheres(Shape s) const {
-    if (s == kCigar || s == kInsideCigar) {
+int CharCollide::NumSpheres() const {
+    if (mShape == kCigar || mShape == kInsideCigar) {
         return 2;
     } else {
-        return s == kSphere || s == kInsideSphere;
+        return mShape == kSphere || mShape == kInsideSphere;
     }
 }
