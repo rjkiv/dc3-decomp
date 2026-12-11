@@ -23,7 +23,7 @@ int MemNumHeaps();
 int MemFindHeap(const char *);
 void MemPushHeap(int heapNum);
 void MemPopHeap();
-void MemForceNewOperatorAlign(int align);
+void MemForceNewOperatorAlign(int iAlign);
 void MemTrackAlloc(
     int req,
     int act,
@@ -37,19 +37,19 @@ void MemTrackAlloc(
 void MemTrackFree(void *);
 void MemTrackRealloc(void *, int, int, void *);
 int MemHeapSize(int heapNum);
-void MemPrint(int heapIdx, class TextStream &stream, bool freeOnly);
+void MemPrint(int heap, class TextStream &s, bool freeOnly);
 void MemInit();
 void MemDelta(const char *msg, int heapNum);
-int MemAllocSize(void *mem);
+int MemAllocSize(void *iMem);
 void *MemResizeElem(
-    void *&mem,
-    int &totalSize,
-    void *cutPoint,
-    int cutLength,
-    int insertLength,
+    void *&data,
+    int &size,
+    void *elem,
+    int oldElemSize,
+    int newElemSize,
     const char *file,
     int line,
-    const char *name
+    const char *type
 );
 void MemFreeBlockStats(int, int &, int &, int &, int &, int &);
 MemHeapStack &ThreadMemStack(bool);
@@ -72,21 +72,22 @@ struct MemHeapTracker {
 };
 
 void *MemTruncate(
-    void *mem,
-    int size,
+    void *iMem,
+    int iSizeBytes,
     const char *file = "unknown",
     int line = 0,
-    const char *name = "unknown"
+    const char *type = "unknown"
 );
-void *_MemAllocTemp(int size, const char *file, int line, const char *name, int align);
-void *
-MemRealloc(void *mem, int size, const char *file, int line, const char *name, int align);
-void *MemAlloc(int size, const char *file, int line, const char *name, int align = 0);
+void *_MemAllocTemp(int iSize, const char *file, int line, const char *type, int iAlign);
+void *MemRealloc(
+    void *mem, int newSize, const char *file, int line, const char *type, int align
+);
+void *MemAlloc(int size, const char *file, int line, const char *type, int iAlign = 0);
 void MemFree(
-    void *mem, const char *file = "unknown", int line = 0, const char *name = "unknown"
+    void *iMem, const char *file = "unknown", int line = 0, const char *type = "unknown"
 );
 void *MemOrPoolAlloc(int size, const char *file, int line, const char *name);
-void *MemOrPoolAllocSTL(int size, const char *file, int line, const char *name);
+void *MemOrPoolAllocSTL(int sz, const char *file, int line, const char *type);
 void MemOrPoolFree(
     int,
     void *mem,
@@ -94,7 +95,7 @@ void MemOrPoolFree(
     int line = 0,
     const char *name = "unknown"
 );
-void MemOrPoolFreeSTL(int, void *mem, const char *file, int line, const char *name);
+void MemOrPoolFreeSTL(int, void *mem, const char *file, int line, const char *type);
 
 void *operator new(size_t size);
 void *operator new[](size_t size);

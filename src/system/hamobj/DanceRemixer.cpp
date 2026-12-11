@@ -144,7 +144,8 @@ DataNode DanceRemixer::OnMovePassed(DataArray *a) {
 }
 
 void DanceRemixer::PostMoveFinished() {
-    int moveIdx = (int)TheTaskMgr.Beat() / 4 + 1;
+    int beatHalf = (int)TheTaskMgr.Beat() / 4;
+    int moveIdx = beatHalf + 1;
     UpdateHamDirector();
     MoveDir *moveDir = TheHamDirector->GetMoveDir();
     MoveAsyncDetector *detector = moveDir->GetAsyncDetector();
@@ -157,7 +158,7 @@ void DanceRemixer::PostMoveFinished() {
     }
     for (int i = 0; i < 2; i++) {
         if (ScoredDanceMeasure(i, moveIdx)) {
-            const MoveVariant *mv = TheMoveMgr->mRoutine[i][moveIdx].first;
+            const MoveVariant *mv = TheMoveMgr->mRoutine[i][beatHalf].first;
             if (mv) {
                 const char *hamMoveName = mv->GetHamMoveName().Str();
                 HamMove *move = moveDir->Find<HamMove>(hamMoveName, false);
@@ -361,9 +362,10 @@ void DanceRemixer::SetJump(int aFromMeasure, int aToMeasure) {
             mJumpMap[mJumpFromIdx - 1] = mJumpToIdx - 1;
         }
         int beat = ((int)TheTaskMgr.Beat() / 4) + 4;
-        int moveIdx = mJumpFromIdx - 1;
-        int i7 = beat - moveIdx + 1;
+        int tmp = mJumpFromIdx - 1;
+        int i7 = beat - tmp + 1;
         if (i7 > 0) {
+            int moveIdx = tmp;
             for (int i = 0; i < i7; i++) {
                 MILO_ASSERT(ValidMoveIdx(moveIdx), 0x16D);
                 for (int j = 0; j < 2; j++) {

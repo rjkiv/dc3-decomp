@@ -262,10 +262,10 @@ void HamAudio::SetCrossfadeJump(float fromMs, float toMs, float fadeMs) {
         MILO_NOTIFY("Stomping on current queued crossfade");
     }
     Crossfade &fade = mQueuedCrossfade;
-    fade.fadeMs = fadeMs;
-    fade.mXtoMs = toMs;
-    fade.mXfromMs = fromMs;
-    fade.mXstate = CFS_READY;
+    mQueuedCrossfade.fadeMs = fadeMs;
+    mQueuedCrossfade.mXtoMs = toMs;
+    mQueuedCrossfade.mXfromMs = fromMs;
+    mQueuedCrossfade.mXstate = CFS_READY;
     bool skip = false;
     if (fade.mXfromMs - fade.fadeMs / 2 <= 0) {
         MILO_NOTIFY(

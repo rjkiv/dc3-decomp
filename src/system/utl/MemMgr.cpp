@@ -7,6 +7,7 @@
 #include "os/Debug.h"
 #include "os/OSFuncs.h"
 #include "os/System.h"
+#include "os/Memory.h"
 #include "utl/Option.h"
 #include "utl/PoolAlloc.h"
 #include "utl/TextStream.h"
@@ -27,7 +28,7 @@ static MemHeapStack gThreadBuf[MAX_BUF_THREADS] = {};
 int gSingleHeap = 0;
 static int gUnknown0 = 0;
 static MemHeap gHeaps[MAX_HEAPS] = {};
-static bool sUnkB = false;
+static bool sTinyHeapInitialized = false;
 static bool gInitted = false;
 bool gbUseLowestMip = false;
 bool gInsideMemFunc = false;
@@ -57,14 +58,14 @@ void *operator new[](unsigned int size) {
 void operator delete(void *v) { MemFree(v, "unknown", 0, "unknown"); }
 void operator delete[](void *v) { MemFree(v, "unknown", 0, "unknown"); }
 
-void PhysDelta(const char *name) {
+void PhysDelta(const char *msg) {
     static int gPhysicalUsage = -1;
     if (gPhysicalUsage == -1) {
         gPhysicalUsage = PhysicalUsage();
     }
     MEMORYSTATUS status;
     GlobalMemoryStatus(&status);
-    TheDebug << name << " free:" << status.dwAvailPhys << " usage:" << PhysicalUsage()
+    TheDebug << msg << " free:" << status.dwAvailPhys << " usage:" << PhysicalUsage()
              << " delta usage:" << PhysicalUsage() - gPhysicalUsage << "\n";
     gPhysicalUsage = PhysicalUsage();
 }
@@ -107,25 +108,25 @@ int _GetFreeSystemMemory() {
 
 int MemNumHeaps() { return gNumHeaps; }
 
-void MemFree(void *mem, const char *file, int line, const char *name) {
-    if (mem) {
+void MemFree(void *iMem, const char *file, int line, const char *type) {
+    if (iMem) {
         CritSecTracker tracker(gMemLock);
         int freeTotal = 0;
         int i;
         for (i = 0; i < gNumHeaps; i++) {
-            freeTotal = gHeaps[i].Free((int *)mem);
+            freeTotal = gHeaps[i].Free((int *)iMem);
             if (freeTotal)
                 break;
         }
         if (i == gNumHeaps) {
-            if (mem >= (void *)0xA0000000) {
-                PhysicalFree(mem);
+            if (iMem >= (void *)0xA0000000) {
+                PhysicalFree(iMem);
             } else {
-                free(mem);
+                free(iMem);
             }
         }
         if (gMemTracker) {
-            MemTrackFree(mem);
+            MemTrackFree(iMem);
             if (gMemTracker->GetHeapOnly()) {
                 gMemTracker->HeapStatsAt((char)i).Free(freeTotal, freeTotal);
             }
@@ -133,30 +134,32 @@ void MemFree(void *mem, const char *file, int line, const char *name) {
     }
 }
 
-void MemForceNewOperatorAlign(int align) { gNewOperatorAlign = align; }
+void MemForceNewOperatorAlign(int iAlign) { gNewOperatorAlign = iAlign; }
 
-void *MemTruncate(void *mem, int size, const char *file, int line, const char *name) {
+void *
+MemTruncate(void *iMem, int iSizeBytes, const char *file, int line, const char *type) {
     CritSecTracker tracker(gMemLock);
-    if (!mem)
+    if (!iMem)
         return nullptr;
-    else if (size == 0) {
-        MemFree(mem);
+    else if (iSizeBytes == 0) {
+        MemFree(iMem);
         return nullptr;
     } else {
+        int sizey = iSizeBytes + 3;
+        int allocSize = sizey >> 2;
         int i;
-        int allocSize = (size + 3) / sizeof(int);
         int i60;
         void *truncated = nullptr;
         for (i = 0; i < gNumHeaps; i++) {
-            truncated = gHeaps[i].Truncate((int *)mem, allocSize, i60);
+            truncated = gHeaps[i].Truncate((int *)iMem, allocSize, i60);
             if (truncated)
                 break;
         }
         if (i == gNumHeaps) {
-            truncated = realloc(mem, size);
+            truncated = realloc(iMem, iSizeBytes);
             i60 = allocSize;
         }
-        MemTrackRealloc(mem, size, i60 * sizeof(int), truncated);
+        MemTrackRealloc(iMem, iSizeBytes, i60 * sizeof(int), truncated);
         return truncated;
     }
 }
@@ -181,9 +184,9 @@ int MemFindAddrHeap(void *addr) {
     return -2;
 }
 
-void MemPrint(int heapIdx, TextStream &stream, bool freeOnly) {
+void MemPrint(int heap, TextStream &s, bool freeOnly) {
     CritSecTracker tracker(gMemLock);
-    gHeaps[heapIdx].Print(stream, freeOnly);
+    gHeaps[heap].Print(s, freeOnly);
 }
 
 void *MemOrPoolAlloc(int size, const char *file, int line, const char *name) {
@@ -206,27 +209,25 @@ void MemOrPoolFree(int poolIdx, void *mem, const char *file, int line, const cha
     }
 }
 
-void MemOrPoolFreeSTL(
-    int poolIdx, void *mem, const char *file, int line, const char *name
-) {
+void MemOrPoolFreeSTL(int sz, void *mem, const char *file, int line, const char *type) {
     if (mem) {
-        if (poolIdx > 0x80) {
-            MemFree(mem, file, line, name);
+        if (sz > 0x80) {
+            MemFree(mem, file, line, type);
         } else {
-            PoolFree(poolIdx, mem, file, line, name);
+            PoolFree(sz, mem, file, line, type);
         }
     }
 }
 
 static void AddHeap(
-    int heapNum,
+    int heap,
     int bytes,
     const char *name,
     bool handle,
     int region,
-    MemHeap::Strategy strat,
-    int debugLevel,
-    bool allowTemp
+    MemHeap::Strategy strategy,
+    int debug_level,
+    bool allow_temp
 ) {
     void *raw_mem = malloc(bytes);
     if (!raw_mem) {
@@ -243,53 +244,53 @@ static void AddHeap(
         }
         bytes = max;
     }
-    gHeaps[heapNum].Init(
-        name, gNumHeaps, (int *)raw_mem, bytes >> 2, handle, strat, debugLevel, allowTemp
+    gHeaps[heap].Init(
+        name,
+        gNumHeaps,
+        (int *)raw_mem,
+        bytes >> 2,
+        handle,
+        strategy,
+        debug_level,
+        allow_temp
     );
 }
 
-static void AddHeap(int heapNum, int bytes, DataArray *arr) {
+static void AddHeap(int heap, int bytes, DataArray *data) {
     Symbol handle("handle");
     Symbol region("region");
     Symbol debug("debug");
     Symbol strategy("strategy");
     Symbol allow_temp("allow_temp");
-    const char *name = arr->Str(0);
+    const char *name = data->Str(0);
     bool iHandle = false;
-    arr->FindData(handle, iHandle, false);
+    data->FindData(handle, iHandle, false);
     int iRegion = 0;
-    arr->FindData(region, iRegion, false);
+    data->FindData(region, iRegion, false);
     bool iAllowTemp = true;
-    arr->FindData(allow_temp, iAllowTemp, false);
+    data->FindData(allow_temp, iAllowTemp, false);
     int iDebug = 0;
-    arr->FindData(debug, iDebug, false);
+    data->FindData(debug, iDebug, false);
     int iStrategy = 0;
-    arr->FindData(strategy, iStrategy, false);
+    data->FindData(strategy, iStrategy, false);
     AddHeap(
-        heapNum,
-        bytes,
-        name,
-        iHandle,
-        iRegion,
-        (MemHeap::Strategy)iStrategy,
-        iDebug,
-        iAllowTemp
+        heap, bytes, name, iHandle, iRegion, (MemHeap::Strategy)iStrategy, iDebug, iAllowTemp
     );
 }
 
-void *_MemAllocTemp(int size, const char *file, int line, const char *name, int align) {
+void *_MemAllocTemp(int iSize, const char *file, int line, const char *type, int iAlign) {
     MemDoTempAllocations tmp;
-    return MemAlloc(size, file, line, name, align);
+    return MemAlloc(iSize, file, line, type, iAlign);
 }
 
-void *MemOrPoolAllocSTL(int size, const char *file, int line, const char *name) {
-    if (size == 0)
+void *MemOrPoolAllocSTL(int sz, const char *file, int line, const char *type) {
+    if (sz == 0)
         return nullptr;
-    else if (size > 0x80) {
+    else if (sz > 0x80) {
         MemDoTempAllocations tmp;
-        return MemAlloc(size, file, line, name, 0);
+        return MemAlloc(sz, file, line, type, 0);
     } else {
-        return PoolAlloc(size, size, file, line, name);
+        return PoolAlloc(sz, sz, file, line, type);
     }
 }
 
@@ -358,7 +359,7 @@ void MemInit() {
         AddHeap(
             heapArr->Size() - 1, 0x2500000, "tiny", false, 0, MemHeap::kFirstFit, 0, false
         );
-        sUnkB = true;
+        sTinyHeapInitialized = true;
         for (int i = heapArr->Size() - 1; i > 0; i--) {
             DataArray *heap = heapArr->Array(i);
             MILO_ASSERT(heap, 0x2B2);
@@ -398,13 +399,13 @@ void MemInit() {
 
 static bool HeapInitted() { return gInitted && gNumHeaps > 0; }
 
-int MemAllocSize(void *mem) {
+int MemAllocSize(void *iMem) {
     CritSecTracker tracker(gMemLock);
-    if (!mem)
+    if (!iMem)
         return 0;
     else {
         for (int i = 0; i < gNumHeaps; i++) {
-            int size = gHeaps[i].AllocSize((int *)mem);
+            int size = gHeaps[i].AllocSize((int *)iMem);
             if (size != 0) {
                 return size;
             }
@@ -415,58 +416,59 @@ int MemAllocSize(void *mem) {
 }
 
 void *MemResizeElem(
-    void *&mem,
-    int &totalSize,
-    void *cutPoint,
-    int cutLength,
-    int insertLength,
+    void *&data,
+    int &size,
+    void *elem,
+    int oldElemSize,
+    int newElemSize,
     const char *file,
     int line,
-    const char *name
+    const char *type
 ) {
-    void *old = mem;
+    void *old = data;
     int suffixSize = 0;
-    int prefixSize = (char *)cutPoint - (char *)mem;
+    int prefixSize = (char *)elem - (char *)data;
     int newTotalSize = prefixSize;
-    if (insertLength > -1) {
-        suffixSize = (totalSize - newTotalSize) - cutLength;
-        newTotalSize += suffixSize + insertLength;
+    if (newElemSize > -1) {
+        suffixSize = (size - newTotalSize) - oldElemSize;
+        newTotalSize += suffixSize + newElemSize;
     }
-    if (newTotalSize != totalSize) {
-        mem = MemAlloc(newTotalSize, file, line, name);
-        totalSize = newTotalSize;
+    if (newTotalSize != size) {
+        data = MemAlloc(newTotalSize, file, line, type);
+        size = newTotalSize;
         if (prefixSize != 0) {
-            memcpy(mem, old, prefixSize);
+            memcpy(data, old, prefixSize);
         }
         if (suffixSize != 0) {
             memcpy(
-                (char *)mem + prefixSize + insertLength,
-                (char *)cutPoint + cutLength,
+                (char *)data + prefixSize + newElemSize,
+                (char *)elem + oldElemSize,
                 suffixSize
             );
         }
-        MemFree(old, file, line, name);
+        MemFree(old, file, line, type);
     }
-    return (char *)mem + prefixSize;
+    return (char *)data + prefixSize;
 }
 
-void *
-MemRealloc(void *mem, int size, const char *file, int line, const char *name, int align) {
+void *MemRealloc(
+    void *mem, int newSize, const char *file, int line, const char *type, int align
+) {
     CritSecTracker tracker(gMemLock);
     if (gNumHeaps != 0) {
         int memSize = MemAllocSize(mem);
-        void *dst = MemAlloc(size, file, line, name, align);
-        memcpy(dst, mem, size < memSize ? size : memSize);
+        void *dst = MemAlloc(newSize, file, line, type, align);
+        memcpy(dst, mem, newSize < memSize ? newSize : memSize);
         MemFree(mem);
         return dst;
     } else {
-        void *dst = realloc(mem, size);
-        MemTrackRealloc(mem, size, ((size + 3) >> 2) * 4, dst);
+        void *dst = realloc(mem, newSize);
+        MemTrackRealloc(mem, newSize, ((newSize + 3) >> 2) * 4, dst);
         return dst;
     }
 }
 
-MemHeapStack &ThreadMemStack(bool b1) {
+MemHeapStack &ThreadMemStack(bool alloc) {
     CritSecTracker t(gMemStackLock);
     if (gNumThreads == 0) {
         gThreadIds[0] = GetCurrentThreadId();
@@ -480,7 +482,7 @@ MemHeapStack &ThreadMemStack(bool b1) {
                 if (gThreadIds[cur] == curID)
                     break;
             }
-            if (!b1) {
+            if (!alloc) {
                 return gNullMemStack;
             }
             if (cur == gNumThreads) {
@@ -528,11 +530,16 @@ void MemPopHeap() {
 }
 
 void MemFreeBlockStats(
-    int heapNum, int &i2, int &i3, int &numFreeBytes, int &i5, int &biggestFreeBlock
+    int heapNum,
+    int &lfrags,
+    int &rfrags,
+    int &bytes,
+    int &bytes_low_watermark,
+    int &largest
 ) {
     CritSecTracker tracker(gMemLock);
     MILO_ASSERT(heapNum < MAX_HEAPS, 0x154);
-    gHeaps[heapNum].FreeBlockStats(i2, i3, numFreeBytes, i5, biggestFreeBlock);
+    gHeaps[heapNum].FreeBlockStats(lfrags, rfrags, bytes, bytes_low_watermark, largest);
 }
 
 int GetCurrentHeapNum() {
@@ -570,21 +577,21 @@ bool MemUseLowestMipException(const char *cc1) {
     return false;
 }
 
-int MemFindHeap(const char *cc) {
+int MemFindHeap(const char *iName) {
     for (int i = 0; i < gNumHeaps; i++) {
-        if (gHeaps[i].Name() && streq(gHeaps[i].Name(), cc)) {
+        if (gHeaps[i].Name() && streq(gHeaps[i].Name(), iName)) {
             return i;
         }
     }
-    if (streq("char", cc)) {
+    if (streq("char", iName)) {
         return 0;
-    } else if (streq("physical", cc)) {
+    } else if (streq("physical", iName)) {
         return -2;
     } else if (gSingleHeap) {
         return 0;
     } else {
         if (HeapInitted()) {
-            MILO_FAIL("could not find heap \"%s\"", cc);
+            MILO_FAIL("could not find heap \"%s\"", iName);
         }
         return -1;
     }
@@ -610,9 +617,9 @@ void MemDelta(const char *msg, int heapNum) {
     sFreeHeaps[heapNum] = numFree;
 }
 
-void MemPrintOverview(int i1, char *const c) {
-    char *p = c;
-    if (i1 == -2 || i1 == -3) {
+void MemPrintOverview(int heap, char *const buffer) {
+    char *p = buffer;
+    if (heap == -2 || heap == -3) {
         const char *str = "physical";
         MEMORYSTATUS status;
         GlobalMemoryStatus(&status);
@@ -633,7 +640,7 @@ void MemPrintOverview(int i1, char *const c) {
         p += strlen(p);
     }
     for (int i = 0; i < gNumHeaps; i++) {
-        if (i1 == -3 || i1 == i) {
+        if (heap == -3 || heap == i) {
             int lfrag, rfrag, numFree, i5, largest;
             MemFreeBlockStats(i, lfrag, rfrag, numFree, i5, largest);
             strcpy(
@@ -652,4 +659,85 @@ void MemPrintOverview(int i1, char *const c) {
             p += strlen(p);
         }
     }
+}
+
+void *MemAlloc(int iSizeBytes, const char *file, int line, const char *type, int iAlign) {
+    MILO_ASSERT(iSizeBytes >= 0, 0x384);
+    CritSecTracker tracker(gMemLock);
+    MemHeapStack &stack = ThreadMemStack(false);
+    int stratHeap;
+    int iStackSize;
+    int heapNum =
+        stack.mSize ? stack.mStack[stack.mSize - 1] : MemHeapStack::sDefaultHeap;
+    MemHeap *heap = heapNum > -1 ? &gHeaps[heapNum] : nullptr;
+    bool bAllowTemp =
+        stack.mTempRefs != 0 || (heap && heap->mStrategy == MemHeap::kLastFit);
+    if (sTinyHeapInitialized && gSingleHeap == 0 && iSizeBytes <= 0x6000) {
+        int sizeWords = MemHeap::GetSizeWords(iSizeBytes);
+        int alignWords = MemHeap::GetAlignWords(iAlign);
+        int strat;
+        void *mem = gHeaps[gNumHeaps - 1].TryAlloc(sizeWords, alignWords, strat);
+        if (mem) {
+            if (gMemTracker)
+                MemTrackAlloc(iSizeBytes, iSizeBytes, type, mem, false, 0, file, line);
+            return mem;
+        }
+    }
+    if (bAllowTemp && heap && !heap->mAllowTemp) {
+        MemHeapStack &s = ThreadMemStack(true);
+        iStackSize = s.mSize;
+        while (s.mSize > 0) {
+            s.mSize--;
+            int i = s.mSize ? s.mStack[s.mSize - 1] : MemHeapStack::sDefaultHeap;
+            heap = i > -1 ? &gHeaps[i] : nullptr;
+            bool bTemp = heap->mAllowTemp;
+            if (!bTemp)
+                continue;
+            break;
+        }
+        MILO_ASSERT(heap->mAllowTemp, 0x3c1);
+        s.mTempRefs++;
+        void *mem = MemAlloc(iSizeBytes, file, line, type, iAlign);
+        s.mSize = iStackSize;
+        s.mTempRefs--;
+        return mem;
+    }
+    if (!heap) {
+        MemHeapStack &s = stack;
+        int i = s.mSize ? s.mStack[s.mSize - 1] : MemHeapStack::sDefaultHeap;
+        void *mem;
+        if (i == -2) {
+            mem = PhysicalAlloc(iSizeBytes);
+        } else {
+            if (iAlign != 0 && iAlign > 8) {
+                MILO_FAIL("Can't align to %d bytes on PC", iAlign);
+            }
+            mem = malloc(iSizeBytes);
+        }
+        if (gMemTracker)
+            MemTrackAlloc(iSizeBytes, iSizeBytes, type, mem, false, 0, file, line);
+        return mem;
+    }
+    int sizeWords = MemHeap::GetSizeWords(iSizeBytes);
+    int alignWords = MemHeap::GetAlignWords(iAlign);
+    int newStrat = bAllowTemp ? MemHeap::Strategy::kLastFit : heap->mStrategy;
+    int oldStrat = heap->mStrategy;
+    heap->mStrategy = (MemHeap::Strategy)newStrat;
+    int *allocated_mem = heap->Alloc(sizeWords, alignWords, stratHeap);
+    if (gMemTracker) {
+        MemTrackAlloc(
+            iSizeBytes,
+            stratHeap * 4,
+            type,
+            allocated_mem,
+            false,
+            heap->mStrategy,
+            file,
+            line
+        );
+    }
+    heap->mStrategy = (MemHeap::Strategy)oldStrat;
+    MILO_ASSERT(allocated_mem, 0x427);
+    MILO_ASSERT(allocated_mem != (void*)0x01000000, 0x428);
+    return allocated_mem;
 }
