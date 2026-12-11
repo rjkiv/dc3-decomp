@@ -8,8 +8,8 @@
 #include "rndobj/Trans.h"
 
 WorldReflection::WorldReflection()
-    : mDraws(this), mLodChars(this), mVerticalStretch(1), mDrawStarted(false), mHideList(this),
-      mShowList(this), mEndHideList(this), mEndShowList(this) {
+    : mDraws(this), mLodChars(this), mVerticalStretch(1), mDrawStarted(false),
+      mHideList(this), mShowList(this), mEndHideList(this), mEndShowList(this) {
     mCam = ObjectDir::Main()->New<RndCam>("");
 }
 
@@ -99,11 +99,13 @@ void WorldReflection::DoHide() {
 }
 
 void WorldReflection::UnHide() {
-    for (ObjPtrList<RndDrawable>::iterator it = mEndHideList.begin(); it != mEndHideList.end();
+    for (ObjPtrList<RndDrawable>::iterator it = mEndHideList.begin();
+         it != mEndHideList.end();
          ++it) {
         (*it)->SetShowing(false);
     }
-    for (ObjPtrList<RndDrawable>::iterator it = mEndShowList.begin(); it != mEndShowList.end();
+    for (ObjPtrList<RndDrawable>::iterator it = mEndShowList.begin();
+         it != mEndShowList.end();
          ++it) {
         (*it)->SetShowing(true);
     }
@@ -115,7 +117,7 @@ void WorldReflection::DoLOD(int i) {
     FOREACH (it, mLodChars) {
         Character *c = *it;
         if (c)
-            c->SetLodType((LODType)i);
+            c->SetForceLod(i);
     }
 }
 

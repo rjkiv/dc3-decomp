@@ -319,13 +319,13 @@ void CharHair::SetName(const char *name, ObjectDir *dir) {
 void CharHair::Poll() {
     Character *cur = Character::Current();
     if (cur) {
-        if (cur->Synced()) {
+        if (cur->GetPollState() == Character::kCharSyncObject) {
             Hookup();
         }
         if (cur->Teleported()) {
             mReset = 1;
         }
-        if (cur->LODCheck()) {
+        if (cur->GetForceLod() > 0) {
             DoReset(0);
             return;
         }

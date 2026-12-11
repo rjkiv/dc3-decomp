@@ -150,7 +150,23 @@ public:
 
     void PushBack(std::list<RndDrawable *> &) const;
 
-    RndDrawable *CollideShowing(const Segment &, float &, Plane &) const;
+    RndDrawable *CollideShowing(const Segment &s, float &f, Plane &pl) const {
+        Vector3 v70;
+        RndDrawable *ret = nullptr;
+        Segment mySegment = s;
+        f = 1;
+        for (auto it = begin(); it != end(); ++it) {
+            RndDrawable *cur = (*it)->Collide(mySegment, v70.x, pl);
+            if (cur) {
+                ret = cur;
+                float oldX = v70.x;
+                Interp(mySegment.start, mySegment.end, v70.x, mySegment.end);
+                f *= oldX;
+            }
+        }
+        return ret;
+    }
+
     void CollideList(const Segment &s, std::list<RndDrawable::Collision> &c) const {
         FOREACH (it, *this) {
             (*it)->CollideList(s, c);

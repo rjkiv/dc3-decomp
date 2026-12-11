@@ -303,6 +303,16 @@ void ObjPtrVec<T1, T2>::unique() {
 }
 
 template <class T1, class T2>
+void ObjPtrVec<T1, T2>::merge(const ObjPtrVec &other) {
+    for (auto it = other.begin(); it != other.end(); ++it) {
+        T1 *cur = *it;
+        if (find(*it) == end()) {
+            push_back(cur);
+        }
+    }
+}
+
+template <class T1, class T2>
 bool ObjPtrVec<T1, T2>::Load(BinStream &bs, bool print, ObjectDir *dir) {
     bool ret = true;
     mVec.clear();

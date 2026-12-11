@@ -30,8 +30,13 @@ public:
 
 protected:
     bool ChangedBy(Dep *, Dep *);
-    bool ChangedByRecurse(Dep *);
-    void AddDeps(Dep *, const std::list<Hmx::Object *> &, std::list<Dep *> &, bool);
+    bool ChangedByRecurse(Dep *a);
+    void AddDeps(
+        Dep *me,
+        const std::list<Hmx::Object *> &odeps,
+        std::list<Dep *> &toDo,
+        bool changedBy
+    );
 
     static int sSearchID;
 

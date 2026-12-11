@@ -297,7 +297,7 @@ void CharacterTest::Draw() {
     if (mShowScreenSize) {
         UtilDrawString(
             MakeString(
-                "lod %d %.3f", mMe->LastLod(), mMe->ComputeScreenSize(RndCam::Current())
+                "lod %d %.3f", mMe->GetLod(), mMe->ComputeScreenSize(RndCam::Current())
             ),
             trans->WorldXfm().v,
             Hmx::Color(1.0f, 1.0f, 1.0f)
@@ -355,8 +355,10 @@ void CharacterTest::Poll() {
                 if (drivs->Clip() != mClip1) {
                     PlayNew();
                 }
-            } else if (drivs->Clip() != mClip1 && drivs->Clip() != mClip2
-                       || (drivs->Clip() == mClip2 && drivs->mBeat > mPopFrame)) {
+            } else if (
+                drivs->Clip() != mClip1 && drivs->Clip() != mClip2
+                || (drivs->Clip() == mClip2 && drivs->mBeat > mPopFrame)
+            ) {
                 PlayNew();
             }
         }

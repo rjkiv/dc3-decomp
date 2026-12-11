@@ -42,7 +42,7 @@ void DxMultiMesh::DrawShowing() {
     }
 }
 
-static D3DVERTEXELEMENT9 sVertexElement[] = {
+static D3DVERTEXELEMENT9 gMultiMeshVertexDecl[] = {
     { 0,
      offsetof(CompressedVertex_Xbox, mPosX),
      D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT,
@@ -75,7 +75,7 @@ static D3DVERTEXELEMENT9 sVertexElement[] = {
     D3DDECL_END()
 };
 
-static D3DVERTEXELEMENT9 sMutableVertexElement[] = {
+static D3DVERTEXELEMENT9 gMultiMeshMutableVertexDecl[] = {
     { 0,
      offsetof(RndMesh::Vert, pos),
      D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT,
@@ -110,10 +110,11 @@ static D3DVERTEXELEMENT9 sMutableVertexElement[] = {
 
 void DxMultiMesh::Init() {
     DxMultiMesh::Register();
-    HRESULT hr = TheDxRnd.Device()->CreateVertexDeclaration(sVertexElement, &sVertexDecl);
+    HRESULT hr =
+        TheDxRnd.Device()->CreateVertexDeclaration(gMultiMeshVertexDecl, &sVertexDecl);
     DX_ASSERT(hr, 0x97);
     hr = TheDxRnd.Device()->CreateVertexDeclaration(
-        sMutableVertexElement, &sMutableVertexDecl
+        gMultiMeshMutableVertexDecl, &sMutableVertexDecl
     );
     DX_ASSERT(hr, 0x9A);
 }

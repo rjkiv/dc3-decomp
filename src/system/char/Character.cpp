@@ -7,11 +7,13 @@
 #include "char/CharacterTest.h"
 #include "char/CharUtl.h"
 #include "char/Waypoint.h"
+#include "math/Color.h"
 #include "math/Geo.h"
 #include "math/Mtx.h"
 #include "math/Plane.h"
 #include "math/Sphere.h"
 #include "math/Utl.h"
+#include "obj/Data.h"
 #include "obj/Dir.h"
 #include "obj/Object.h"
 #include "os/Debug.h"
@@ -23,6 +25,9 @@
 #include "rndobj/Env.h"
 #include "rndobj/Group.h"
 #include "rndobj/Mesh.h"
+#include "rndobj/Rnd.h"
+#include "rndobj/Rnd_NG.h"
+#include "rndobj/ShadowMap.h"
 #include "rndobj/Trans.h"
 #include "rndobj/Utl.h"
 #include "utl/BinStream.h"
@@ -70,15 +75,15 @@ void CharPollableSorter::AddDeps(
     FOREACH (it, odeps) {
         Hmx::Object *cur = *it;
         if (cur) {
-            Dep *mapDep = &mDeps[cur];
-            if (!mapDep->obj) {
-                mapDep->obj = cur;
-                toDo.push_back(mapDep);
+            Dep &mapDep = mDeps[cur];
+            if (!mapDep.obj) {
+                mapDep.obj = cur;
+                toDo.push_back(&mapDep);
             }
             if (changedBy) {
-                me->changedBy.push_back(mapDep);
+                me->changedBy.push_back(&mapDep);
             } else {
-                mapDep->changedBy.push_back(me);
+                mapDep.changedBy.push_back(me);
             }
         }
     }
@@ -454,27 +459,96 @@ void Character::UpdateSphere() {
     SetSphere(s78);
 }
 
-void Character::DrawShadow(const Transform &xfm, float f2) {
+void Character::DrawShowing() {
+    START_AUTO_TIMER("char_draw");
+    if (mDebugDrawInterestObjects) {
+        CharEyes *eyes = GetEyes();
+        if (eyes) {
+            eyes->Highlight();
+        }
+    }
+    float screenSize = ComputeScreenSize(RndCam::Current());
+    int lod;
+    if (mForceLod < 0) {
+        for (lod = 0; lod < (int)mLods.size() - 1; lod++) {
+            float f1;
+            if (lod < mLastLod) {
+                f1 = 0.09f;
+            } else {
+                f1 = -0.09f;
+            }
+            if (screenSize >= (f1 + 1.0f) * mLods[lod].mScreenSize) {
+                break;
+            }
+        }
+    } else {
+        lod = Clamp<int>(0, mLods.size() - 1, mForceLod);
+    }
+    bool shadows = mSelfShadow && TheRnd.DrawMode() == Rnd::kDrawNormal && lod <= 1
+        && mDrawMode & kCharDrawOpaque;
+    shadows = shadows && GetGfxMode() == kNewGfx && !TheNgRnd.Offscreen();
+    if (shadows) {
+        int lastMinLod = mForceLod;
+        mForceLod = lod;
+        RndShadowMap::PrepShadow(this, mEnv);
+        mForceLod = lastMinLod;
+    }
+    DrawLod(lod);
+    if (shadows) {
+        RndShadowMap::EndShadow();
+    }
+
+    if (TheLoadMgr.EditMode() && TheRnd.DrawMode() == Rnd::kDrawNormal) {
+        mTest->Draw();
+    }
+    static DataNode &n = DataVariable("character.show_name");
+    if (n.Int()) {
+        static Symbol crowd("crowd");
+        if (Type() == crowd) {
+            return;
+        }
+        RndTransformable *headTrans = CharUtlFindBoneTrans("bone_head", this);
+        if (headTrans) {
+            Vector3 v = headTrans->WorldXfm().v;
+            static float offset = 6;
+            v.z += offset;
+            Hmx::Color white(1, 1, 1);
+            Vector2 pos;
+            RndCam::Current()->WorldToScreen(v, pos);
+            pos.x *= TheRnd.Width();
+            pos.y *= TheRnd.Height();
+            Vector2 &drawPos = TheRnd.DrawString(Name(), pos, white, false);
+            pos.x = pos.x - (drawPos.x - pos.x) / 2;
+            TheRnd.DrawString(Name(), pos, white, true);
+        }
+    }
+}
+
+void Character::DrawShadow(const Transform &light, float zOffset) {
     if (Showing() && !mShadow.empty()) {
         Vector3 myWorldVec = WorldXfm().v;
-        Plane pl140;
-        pl140.Set(myWorldVec, Vector3(0, 0, 1));
-        pl140.d += f2;
+        Plane shadowPlane;
+        shadowPlane.Set(myWorldVec, Vector3(0, 0, 1));
+        shadowPlane.d += zOffset;
+        // shadowPlane.a = 0;
+        // shadowPlane.b = 0;
+        // shadowPlane.c = 1;
+        // shadowPlane.d = shadowPlane.Dot(myWorldVec);
+        // shadowPlane.d = -shadowPlane.d;
         MILO_ASSERT(GetGfxMode() == kOldGfx, 0x2E7);
-        Transform tf90;
-        Transpose(xfm, tf90);
-        Plane pl130;
-        Multiply(pl140, tf90, pl130);
-        pl130.b = -1 / pl130.b;
-        Transform tf70;
-        tf70.m.Set(1, pl130.a * pl130.b, 0, 0, 0, 0, 0, pl130.b * pl130.c, 1);
-        tf70.v.Set(0, pl130.b * pl130.d, 0);
-        Transform tfd0;
-        Multiply(tf90, tf70, tfd0);
-        Multiply(tfd0, xfm, tfd0);
+        Transform invLight;
+        Transpose(light, invLight);
+        Plane p;
+        Multiply(shadowPlane, invLight, p);
+        Transform planeLight;
+        planeLight.m.Set(1, -p.a / p.b, 0, 0, 0, 0, 0, -p.c / p.b, 1);
+        planeLight.v.Set(0, -p.d / p.b, 0);
+        Transform worldToShadow;
+        Multiply(invLight, planeLight, worldToShadow);
+        Multiply(worldToShadow, light, worldToShadow);
         for (int i = 0; i < mShadowBones.size(); i++) {
             ShadowBone *cur = mShadowBones[i];
-            Multiply(cur->Parent()->WorldXfm(), tfd0, cur->DirtyLocalXfm());
+            Multiply(cur->Parent()->WorldXfm(), worldToShadow, cur->DirtyLocalXfm());
         }
         mShadow.Draw();
     }
@@ -492,10 +566,10 @@ RndDrawable *Character::CollideShowing(const Segment &s, float &fl, Plane &pl) {
                 fl = v70.x;
                 return this;
             }
-            float oldX = v70.x;
-            Interp(mySegment.start, mySegment.end, v70.x, v70);
-            fl *= oldX;
             ret = lodShowing;
+            float oldX = v70.x;
+            Interp(mySegment.start, mySegment.end, v70.x, mySegment.end);
+            fl *= oldX;
         }
     }
     RndDrawable *rndDirShowing = RndDir::CollideShowing(mySegment, v70.x, pl);

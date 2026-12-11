@@ -591,11 +591,11 @@ void WorldCrowd::DrawShowing() {
                 gImpostorCamera->Select();
                 curChar->SetShowing(true);
                 if (mCharForceLod != kLODPerFrame) {
-                    curChar->SetLodType((LODType)mCharForceLod);
+                    curChar->SetForceLod(mCharForceLod);
                 }
                 curChar->DrawShowing();
                 if (mCharForceLod != kLODPerFrame) {
-                    curChar->SetLodType(kLODPerFrame);
+                    curChar->SetForceLod(kLODPerFrame);
                 }
                 if (mImposterEnviron) {
                     mImposterEnviron->SetUseApproxGlobal(c19);
@@ -836,11 +836,11 @@ void WorldCrowd::Draw3DChars() {
                         curChar->SetSpotCutout(false);
                     }
                     if (mCharForceLod != -1) {
-                        curChar->SetLodType((LODType)mCharForceLod);
+                        curChar->SetForceLod(mCharForceLod);
                     }
                     curChar->Draw();
-                    if (mCharForceLod != -1) {
-                        curChar->SetLodType(kLODPerFrame);
+                    if (mCharForceLod != kLODPerFrame) {
+                        curChar->SetForceLod(kLODPerFrame);
                     }
                     curChar->SetSelfShadow(selfShadow);
                     curChar->SetFloorShadow(floorShadow);

@@ -1690,7 +1690,7 @@ DataNode HamDirector::OnToggleDebugInterests(DataArray *msg) {
     for (int i = 0; i < 2; i++) {
         HamCharacter *hc = GetCharacter(i);
         if (hc) {
-            hc->SetDebugDrawInterestObjects(!hc->DebugDrawInterestObjects());
+            hc->SetDebugDrawInterestObjects(!hc->GetDebugDrawInterestObjects());
         }
     }
     return 0;

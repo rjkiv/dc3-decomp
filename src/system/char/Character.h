@@ -29,6 +29,8 @@ class Character : public RndDir {
 public:
     struct Lod {
         Lod(Hmx::Object *owner) : mScreenSize(0), mOpaque(owner), mTranslucent(owner) {}
+        float ScreenSize() const { return mScreenSize; }
+        void SetScreenSize(float size) { mScreenSize = size; }
 
         /** "when the unit sphere centered on the bounding sphere
             is smaller than this screen height fraction,
@@ -43,12 +45,12 @@ public:
     };
 
     enum DrawMode {
-        kCharDrawNone,
-        kCharDrawOpaque,
-        kCharDrawTranslucent,
-        kCharDrawAll,
-        kCharDrawShadow,
-        kCharDrawOpaqueOrShadow
+        kCharDrawNone = 0,
+        kCharDrawOpaque = 1,
+        kCharDrawTranslucent = 2,
+        kCharDrawAll = 3,
+        kCharDrawShadow = 4,
+        kCharDrawOpaqueOrShadow = 5,
     };
     enum PollState {
         kCharCreated = 0,
@@ -74,6 +76,7 @@ public:
     virtual void PostLoad(BinStream &);
     // RndDrawable
     virtual void UpdateSphere();
+    virtual bool MakeWorldSphere(Sphere &, bool);
     virtual void DrawShowing();
     virtual void DrawShadow(const Transform &, float);
     virtual RndDrawable *CollideShowing(const Segment &, float &, Plane &);
@@ -86,70 +89,76 @@ public:
     virtual void
     CollideListSubParts(const Segment &, std::list<RndDrawable::Collision> &);
 
-    virtual void Teleport(Waypoint *);
+    virtual void Teleport(Waypoint *w);
     /** "Calculates a new bounding sphere" */
     virtual void CalcBoundingSphere();
-    virtual bool MakeWorldSphere(Sphere &, bool);
-    virtual float ComputeScreenSize(RndCam *);
+    virtual float ComputeScreenSize(RndCam *cam);
     virtual void DrawOpaque();
     virtual void DrawTranslucent();
     virtual CharEyes *GetEyes();
-    virtual bool ValidateInterest(CharInterest *, ObjectDir *) { return true; }
-    virtual bool SetFocusInterest(CharInterest *, int);
-    virtual void SetInterestFilterFlags(int);
+    virtual bool ValidateInterest(CharInterest *interest, ObjectDir *containingDir) {
+        return true;
+    }
+    virtual bool SetFocusInterest(CharInterest *interest, int priorityClass);
+    virtual void SetInterestFilterFlags(int flags);
     virtual void ClearInterestFilterFlags();
 
     OBJ_MEM_OVERLOAD(0x57)
     NEW_OBJ(Character)
     REGISTER_OBJ(Character)
 
-    void SetSphereBase(RndTransformable *);
-    bool SetFocusInterest(Symbol, int);
-    void MergeDraws(const Character *);
-    void FindInterestObjects(ObjectDir *);
-    void EnableBlinks(bool, bool);
-    void SetInterestObjects(const ObjPtrList<CharInterest> &, ObjectDir *);
-    void SetSelfShadow(bool selfshadow) { mSelfShadow = selfshadow; }
-    void SetSpotCutout(bool cutout) { mSpotCutout = cutout; }
-    void SetFloorShadow(bool shadow) { mFloorShadow = shadow; }
-    void SetLodType(LODType lod) { mForceLod = lod; }
-    void SetDebugDrawInterestObjects(bool);
-    void ForceBlink();
-    void CopyBoundingSphere(Character *);
-    CharServoBone *BoneServo();
-    void DrawLodOrShadow(int, DrawMode);
-    void DrawLod(int);
-    void SetTeleport(bool t) { mTeleported = t; }
-    CharDriver *Driver() const { return mDriver; }
-    bool DebugDrawInterestObjects() const { return mDebugDrawInterestObjects; }
-    bool Synced() const { return mPollState == kCharSyncObject; }
-    bool Teleported() const { return mTeleported; }
-    // rename once you have a better idea of what this does
-    bool LODCheck() const { return mForceLod > 0; }
     PollState GetPollState() const { return mPollState; }
-    int LastLod() const { return mLastLod; }
+    void DrawLod(int lod);
+    void SetDrawMode(DrawMode m) { mDrawMode = m; }
+    void SetSphereBase(RndTransformable *t);
+    //  public: void RepointSphereBase(ObjectDir*);
+    void SetForceLod(int lod) { mForceLod = lod; }
+    int GetForceLod() const { return mForceLod; }
+    int GetLod() const { return mLastLod; }
+    void SetSelfShadow(bool selfshadow) { mSelfShadow = selfshadow; }
     bool SelfShadow() const { return mSelfShadow; }
+    void SetSpotCutout(bool cutout) { mSpotCutout = cutout; }
     bool SpotCutout() const { return mSpotCutout; }
+    void SetFloorShadow(bool shadow) { mFloorShadow = shadow; }
     bool FloorShadow() const { return mFloorShadow; }
+    ObjVector<Lod> &Lods() { return mLods; }
+    CharDriver *Driver() const { return mDriver; }
+    CharServoBone *BoneServo();
+    bool Teleported() const { return mTeleported; }
+    void SetTeleport(bool t) { mTeleported = t; }
+    void SetFreeze(bool freeze) { mFrozen = freeze; }
+    const Sphere &Bounding() const { return mBounding; }
+    void DrawLodOrShadow(int lod, DrawMode mode);
+    void FindInterestObjects(ObjectDir *dir);
+    void SetInterestObjects(
+        const ObjPtrList<CharInterest> &interests, ObjectDir *containingDir
+    );
+    //  public: void AddInterestObjects(const ObjPtrList<CharInterest>&, ObjectDir*);
+    void SetDebugDrawInterestObjects(bool b);
+    bool GetDebugDrawInterestObjects() const { return mDebugDrawInterestObjects; }
+    bool SetFocusInterest(Symbol interestName, int priorityClass);
+    void ForceBlink();
+    void EnableBlinks(bool enable, bool interrupt);
+    //  public: void RemoveFromPoll(RndPollable*);
+    void CopyBoundingSphere(Character *c);
+    void MergeDraws(const Character *c);
 
     static void Init();
     static void Terminate();
     static Character *Current() { return sCurrent; }
     static void SetCurrent(Character *c) { sCurrent = c; }
-    void SetDrawMode(DrawMode m) { mDrawMode = m; }
 
 protected:
     virtual void AddedObject(Hmx::Object *);
     virtual void RemovingObject(Hmx::Object *);
 
-    void UnhookShadow();
-    void RemoveFromDraws(DrawPtrVec &);
-    void SyncShadow();
-
     static Character *sCurrent;
 
-    ShadowBone *AddShadowBone(RndTransformable *);
-
+    // protected: void DrawShadowBuffer();
+    ShadowBone *AddShadowBone(RndTransformable *b);
+    void SyncShadow();
+    void UnhookShadow();
+    void RemoveFromDraws(DrawPtrVec &l);
     DataNode OnPlayClip(DataArray *);
     DataNode OnCopyBoundingSphere(DataArray *);
     DataNode OnGetCurrentInterests(DataArray *);
@@ -158,7 +167,7 @@ protected:
     int mLastLod; // 0x20c
     /** "Forces LOD, kLODPerFrame is normal behavior of picking per frame,
         the others force the lod (0 is highest res lod, 2 is lowest res lod)" */
-    LODType mForceLod; // 0x210
+    int mForceLod; // 0x210
     /** "Group containing shadow geometry" */
     DrawPtrVec mShadow; // 0x214
     /** "translucent objects to show independent of lod.
@@ -191,14 +200,12 @@ protected:
     bool mDebugDrawInterestObjects; // 0x2d4
 };
 
-class AutoSetCurrentCharacter {
-public:
-    AutoSetCurrentCharacter(Character *c) : mSavedChar(Character::Current()) {
+struct AutoSetCurrentCharacter {
+    AutoSetCurrentCharacter(Character *c) : mOld(Character::Current()) {
         Character::SetCurrent(c);
     }
 
-    ~AutoSetCurrentCharacter() { Character::SetCurrent(mSavedChar); }
+    ~AutoSetCurrentCharacter() { Character::SetCurrent(mOld); }
 
-private:
-    Character *mSavedChar;
+    Character *mOld;
 };

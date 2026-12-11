@@ -234,7 +234,7 @@ void HamCamShot::StartAnim() {
             Character *theChar = dynamic_cast<Character *>(cache->target);
             if (theChar) {
                 theChar->SetSelfShadow(target.mSelfShadow);
-                theChar->SetLodType((LODType)target.mForceLOD);
+                theChar->SetForceLod(target.mForceLOD);
                 static Message msg("play_group", 0, 0, 0, 0, 0);
                 msg[0] = theChar;
                 msg[1] = target.mAnimGroup;
@@ -540,7 +540,7 @@ void HamCamShot::EndAnim() {
                 }
                 Character *c = dynamic_cast<Character *>(cacheIt->target);
                 if (c) {
-                    c->SetLodType(kLODPerFrame);
+                    c->SetForceLod(kLODPerFrame);
                     if (target.mEnvOverride) {
                         c->SetEnv(cacheIt->environment);
                     }
