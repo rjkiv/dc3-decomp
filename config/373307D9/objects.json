@@ -224,7 +224,7 @@
             "system/char/CharPollGroup.cpp": "Matching",
             "system/char/CharPosConstraint.cpp": "Matching",
             "system/char/CharServoBone.cpp": "Matching",
-            "system/char/CharSignalApplier.cpp": "NonMatching",
+            "system/char/CharSignalApplier.cpp": "Matching",
             "system/char/CharSleeve.cpp": "NonMatching",
             "system/char/CharTaskMgr.cpp": "Matching",
             "system/char/CharTransDraw.cpp": "Matching",
