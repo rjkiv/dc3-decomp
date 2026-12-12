@@ -142,11 +142,115 @@ float LoopVizCallback::UpdateOverlay(RndOverlay *o, float y) {
         float f16 = (float)loopStart / (float)eventBeat;
         float f12 = (float)loopEnd / (float)eventBeat;
         mSongMeter.Draw();
-        Hmx::Color color(0.8f, 0.8f, 0.8f);
-        mSongMeter.DrawBar(f16, f12 - f16, color);
-        mSongMeter.DrawBar(f16, (f12 - f16) * f14, color);
-        // more...
+        // Hmx::Color color(0.8f, 0.8f, 0.8f);
+        // mSongMeter.DrawBar(f16, f12 - f16, color);
+        // mSongMeter.DrawBar(f16, (f12 - f16) * f14, color);
+        //// more...
+        float span = f12 - f16;
+        mSongMeter.DrawBar(f16, span, Hmx::Color(0, 0, 0.8f));
+        mSongMeter.DrawBar(f16, span * f14, Hmx::Color(0, 0.8f, 0));
         if (stream->IsPastStreamJumpPointOfNoReturn()) {
+            float prodA = span * f14;
+            mSongMeter.DrawBar(
+                f16 + prodA, f12 - (f16 + prodA), Hmx::Color(1, 0, 0), 0.5f, 0.0f
+            );
+            mSongMeter.DrawBar(
+                f16,
+                (beatAhead - loopStart) / (loopEnd - loopStart) * span,
+                Hmx::Color(1, 0, 0),
+                0.5f,
+                0.0f
+            );
+        } else {
+            float prodB = span * f14;
+            mSongMeter.DrawBar(f16 + prodB, span * f10, Hmx::Color(1, 0, 0), 0.5f, 0.0f);
+        }
+        float prodC = span * f14;
+        mSongMeter.DrawLine(f16 + prodC, Hmx::Color(1, 1, 1), 1.0f, 0.0f);
+        mSongMeter.DrawText(
+            MakeString("%d", loopStart),
+            f16,
+            0.0f,
+            mHighlightLoopStart > 0 ? Hmx::Color(1, 1, 0) : Hmx::Color(1, 1, 1)
+        );
+        mSongMeter.DrawText(
+            MakeString("%d", loopEnd),
+            f16 + span,
+            0.0f,
+            mHighlightLoopStart > 0 ? Hmx::Color(1, 1, 0) : Hmx::Color(1, 1, 1)
+        );
+        mSongMeter.DrawText(
+            MakeString("%d", (int)beat), f16 + span * f14, 1.0f, Hmx::Color(1, 1, 1)
+        );
+        DrawHashMarks(
+            mSongMeter.GetHeight() + mSongMeter.GetY(),
+            mSongMeter.GetX(),
+            mSongMeter.GetWidth(),
+            eventBeat,
+            0,
+            false
+        );
+        mLoopMeter.Draw();
+        mLoopMeter.DrawBar(0.0f, f14, Hmx::Color(0, 0.8f, 0), 1.0f, 0.0f);
+        if (!stream->IsPastStreamJumpPointOfNoReturn()) {
+            mLoopMeter.DrawBar(f14, f10, Hmx::Color(1, 0, 0), 0.5f, 0.0f);
+        } else {
+            mLoopMeter.DrawBar(f14, 1.0f - f14, Hmx::Color(1, 0, 0), 0.5f, 0.0f);
+            mLoopMeter.DrawBar(
+                0.0f,
+                (beatAhead - loopStart) / (loopEnd - loopStart),
+                Hmx::Color(1, 0, 0),
+                0.5f,
+                0.0f
+            );
+        }
+        mLoopMeter.DrawLine(
+            f14 + SecondsToBeat(1.0f) / (loopEnd - loopStart),
+            Hmx::Color(1, 1, 1),
+            0.5f,
+            -0.5f
+        );
+        mLoopMeter.DrawLine(f14, Hmx::Color(1, 1, 1), 1.0f, 0.0f);
+        mLoopMeter.DrawText(
+            MakeString("%d%c", loopStart, mHighlightLoopStart > 0 ? '*' : ' '),
+            0.0f,
+            0.0f,
+            mHighlightLoopStart > 0 ? Hmx::Color(1, 1, 0) : Hmx::Color(1, 1, 1)
+        );
+        mLoopMeter.DrawText(
+            MakeString("%d%c", loopEnd, mHighlightLoopEnd > 0 ? '*' : ' '),
+            1.0f,
+            0.0f,
+            mHighlightLoopStart > 0 ? Hmx::Color(1, 1, 0) : Hmx::Color(1, 1, 1)
+        );
+        mLoopMeter.DrawText(MakeString("%d", (int)beat), f14, 1.0f, Hmx::Color(1, 1, 1));
+        DrawHashMarks(
+            mLoopMeter.GetHeight() + mLoopMeter.GetY(),
+            mLoopMeter.GetX(),
+            mLoopMeter.GetWidth(),
+            loopEnd - loopStart,
+            loopStart % 4,
+            true
+        );
+        if (mHighlightLoopStart > 0) {
+            TheRnd.DrawStringScreen(
+                MakeString("Loop start changed from %d to %d", mOldLoopStart, loopStart),
+                Vector2(0.15f, 0.25f),
+                Hmx::Color(1, 1, 1),
+                true
+            );
+        } else {
+            mOldLoopStart = loopStart;
+        }
+        if (mHighlightLoopEnd > 0) {
+            TheRnd.DrawStringScreen(
+                MakeString("Loop end changed from %d to %d", mOldLoopEnd, loopEnd),
+                Vector2(0.15f, 0.27f),
+                Hmx::Color(1, 1, 1),
+                true
+            );
+        } else {
+            mOldLoopEnd = loopEnd;
         }
     }
     return y;
