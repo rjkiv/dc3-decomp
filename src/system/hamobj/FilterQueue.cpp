@@ -17,14 +17,16 @@ bool FilterQueue::GetResults(
     float &seconds, DetectFrame **plf_frames, float plf_min_time_error
 ) {
     mThreadJob.mIsFinished = false;
-    if (mQueuedJob.mQueuedFrames.empty()) {
+    std::vector<FilterInputFrame> &qframes = mQueuedJob.mQueuedFrames;
+    if (qframes.empty()) {
         mThreadJob.mOutputFrames.clear();
     }
     seconds = mQueuedJob.mSeconds;
-    std::vector<FilterInputFrame> &qframes = mQueuedJob.mQueuedFrames;
     std::vector<FilterOutputFrame> &oframes = mThreadJob.mOutputFrames;
     MILO_ASSERT(qframes.size() == oframes.size(), 0x42);
-    plf_frames[0] = plf_frames[1] = nullptr;
+    for (int i = 0; i < 2; i++) {
+        plf_frames[i] = nullptr;
+    }
     for (int i = 0; i < qframes.size(); i++) {
         auto &qframe = qframes[i];
         qframe.mDetectFrame->AddError(oframes[i].mNodeErrors, qframe.mTimeError);
