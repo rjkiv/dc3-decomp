@@ -1,6 +1,10 @@
 #include "char/CharSignalApplier.h"
 #include "char/CharWeightable.h"
+#include "math/Mtx.h"
+#include "math/Rot.h"
+#include "math/Trig.h"
 #include "obj/Object.h"
+#include "rndobj/Trans.h"
 #include "utl/BinStream.h"
 
 CharSignalApplier::CharSignalApplier()
@@ -90,7 +94,72 @@ BEGIN_LOADS(CharSignalApplier)
     d >> mPollSignalStep;
 END_LOADS
 
-void CharSignalApplier::Poll() {}
+void CharSignalApplier::Poll() {
+    if (mBoneOps.size() != 0) {
+        ClampEq(mSignalValue, mSignalMin, mSignalMax);
+
+        if (!mUseSmoothing) {
+            mSmoothedSignal = mSignalValue;
+        } else if (mSmoothedSignal != mSignalValue) {
+            if (fabsf(mSignalValue - mSmoothedSignal) < mPollSignalStep) {
+                mSmoothedSignal = mSignalValue;
+            } else if (mSignalValue > mSmoothedSignal) {
+                mSmoothedSignal += mPollSignalStep;
+            } else {
+                mSmoothedSignal -= mPollSignalStep;
+            }
+        }
+        mSmoothedSignal *= Weight();
+
+        FOREACH (it, mBoneOps) {
+            BoneOp cur = *it;
+            RndTransformable *bone = cur.mBone;
+            if (bone) {
+                Transform xfm = bone->WorldXfm();
+                float t;
+                if (mSignalMax != mSignalMin) {
+                    t = (mSmoothedSignal * cur.mApplyPct - mSignalMin)
+                        / (mSignalMax - mSignalMin);
+                } else {
+                    t = 1;
+                }
+                float ang = Interp(cur.mMinAngle, cur.mMaxAngle, t) * DEG2RAD;
+                switch (cur.mOp) {
+                case kApplyRotationX: {
+                    Hmx::Matrix3 tmp;
+                    MakeRotMatrixX(ang, tmp);
+                    Multiply(tmp, xfm.m, xfm.m);
+                    break;
+                }
+                case kApplyRotationY: {
+                    Hmx::Matrix3 tmp;
+                    MakeRotMatrixY(ang, tmp);
+                    Multiply(tmp, xfm.m, xfm.m);
+                    break;
+                }
+                case kApplyRotationZ: {
+                    Hmx::Matrix3 tmp;
+                    MakeRotMatrixZ(ang, tmp);
+                    Multiply(tmp, xfm.m, xfm.m);
+                    break;
+                }
+                }
+
+                RndTransformable *parent = bone->TransParent();
+                if (parent) {
+                    Transform inv;
+                    Invert(parent->WorldXfm(), inv);
+                    Vector3 v = bone->LocalXfm().v;
+                    Transform tf170;
+                    Multiply(xfm, inv, tf170);
+                    Normalize(tf170.m, tf170.m);
+                    tf170.v = v;
+                    bone->DirtyLocalXfm() = tf170;
+                }
+            }
+        }
+    }
+}
 
 void CharSignalApplier::PollDeps(
     std::list<Hmx::Object *> &changedBy, std::list<Hmx::Object *> &

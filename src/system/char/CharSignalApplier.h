@@ -21,6 +21,7 @@ public:
     struct BoneOp {
         BoneOp(Hmx::Object *owner)
             : mBone(owner), mOp(0), mApplyPct(1), mMinAngle(-30), mMaxAngle(30) {}
+        BoneOp(const BoneOp &op) : mBone(op.mBone.Owner()) { *this = op; }
 
         /** "Bone to affect" */
         ObjPtr<RndTransformable> mBone; // 0x0
