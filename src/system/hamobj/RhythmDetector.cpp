@@ -341,10 +341,11 @@ RhythmDetector::RhythmDetector()
     : mHasSkeleton(false), mRecording(0), mUseSkeletonIndex(-1), mNumBeatsToCover(8),
       mRhythmRating(0), mRhythmDecay(0), mBeatFold(2), mToleranceFactor(1.5f),
       mDir(0, 0, 0), mThreadTotalSkelBeat(0), mGraphVelX(0), mGraphFolded(0),
-      mGraphStdDev(0), mGraphStdDevBeat(0), mGraphRating(0), mCurrIdx(0), unkaa4(0) {
+      mGraphStdDev(0), mGraphStdDevBeat(0), mGraphRating(0), mSmoothCount(0),
+      mCurrIdx(0) {
     mLastFrame.mJointVelocities.clear();
     for (int i = 0; i < 8; i++) {
-        unka84[i] = -1;
+        mSkelBeat[i] = -1;
     }
     initCheat();
 }
@@ -462,7 +463,7 @@ void RhythmDetector::PostUpdate(const SkeletonUpdateData *data) {
         mLastFrame.mJointVelocities.clear();
         unk38.clear();
         mFrameData.clear();
-        mRecordData.mFrameData.clear();
+        mRecords.mFrameData.clear();
     } else if (data) {
         Skeleton &skeleton = TheGestureMgr->GetSkeleton(mUseSkeletonIndex);
         if (skeleton.ElapsedMs() != data->mFrame.mElapsedMs) {
@@ -545,7 +546,7 @@ void RhythmDetector::AddFullDebugGraphs() {
 void RhythmDetector::StartRecording() {
     if (++mRecording == 1) {
         AddFullDebugGraphs();
-        unkaa8 = TheTaskMgr.Beat();
+        mPrevSkelBeat = TheTaskMgr.Beat();
         ClearData();
     }
     MILO_ASSERT(mRecording >= 1, 0x3cc);
@@ -554,7 +555,7 @@ void RhythmDetector::StartRecording() {
 
 void RhythmDetector::StopRecording() {
     if (--mRecording == 0) {
-        unkaa8 = TheTaskMgr.Beat();
+        mPrevSkelBeat = TheTaskMgr.Beat();
         ClearData();
     }
     MILO_ASSERT(mRecording >= 0, 0x3da);
@@ -565,16 +566,16 @@ void RhythmDetector::ClearData() {
     mThreadTotalSkelBeat = 0;
     mFrameData.clear();
     unk38.clear();
-    mRecordData.mFrameData.clear();
+    mRecords.mFrameData.clear();
     mRhythmRating = 0;
     mRhythmDecay = 0;
-    mRecordData.mFinalized = true;
-    mRecordData.mStartSeconds = -1;
-    mRecordData.mEndSeconds = -1;
-    mRecordData.mStartBeat = -1;
-    mRecordData.mEndBeat = -1;
-    mRecordData.mRating = -1;
-    mRecordData.unk14 = -1;
+    mRecords.mFinalized = true;
+    mRecords.mStartSeconds = -1;
+    mRecords.mEndSeconds = -1;
+    mRecords.mStartBeat = -1;
+    mRecords.mEndBeat = -1;
+    mRecords.mRating = -1;
+    mRecords.unk14 = -1;
     mFrames.clear();
     AddFullDebugGraphs();
 }
@@ -583,13 +584,13 @@ void RhythmDetector::AddFrame(const BaseSkeleton &skel) {
     static UIPanel *rhythm_detector_panel =
         ObjectDir::Main()->Find<UIPanel>("rhythm_detector_panel", false);
     if (rhythm_detector_panel) {
-        Vector3 v1a0[kNumJoints];
+        Vector3 pos[kNumJoints];
         for (int i = 0; i < kNumJoints; i++) {
-            skel.JointPos(kCoordCamera, (SkeletonJoint)i, v1a0[i]);
+            skel.JointPos(kCoordCamera, (SkeletonJoint)i, pos[i]);
         }
         float beat = TheTaskMgr.Beat();
         float secs = TheTaskMgr.Seconds(TaskMgr::kTaskTRVideo);
-        float f13 = beat - unkaa8;
+        float f13 = beat - mPrevSkelBeat;
         if (f13 < 0) {
             f13 = 0;
             ClearData();
@@ -597,8 +598,8 @@ void RhythmDetector::AddFrame(const BaseSkeleton &skel) {
         float f14 = 0;
         int i8 = -1;
         for (int i = 0; i < 8; i++) {
-            if (0 <= unka84[i]) {
-                float f10 = fabsf(secs - unka84[i] - 0.1f);
+            if (0 <= mSkelBeat[i]) {
+                float f10 = fabsf(secs - mSkelBeat[i] - 0.1f);
                 if (f10 < f14 || i8 == -1) {
                     i8 = i;
                     f14 = f10;
@@ -616,29 +617,29 @@ void RhythmDetector::AddFrame(const BaseSkeleton &skel) {
                 mThreadTotalSkelBeat,
                 f13,
                 mCamJointPos[i8],
-                v1a0,
-                secs - unka84[i8]
+                pos,
+                secs - mSkelBeat[i8]
             );
         }
-        unkaa8 = beat;
+        mPrevSkelBeat = beat;
         for (int i = 0; i < kNumJoints; i++) {
-            mCamJointPos[unkaa4][i] = v1a0[i];
+            mCamJointPos[mCurrIdx][i] = pos[i];
         }
-        unka84[unkaa4] = secs;
+        mSkelBeat[mCurrIdx] = secs;
         mThreadTotalSkelBeat += f13;
-        unkaa4 = (unkaa4 + 1) % 8;
+        mCurrIdx = (mCurrIdx + 1) % 8;
     }
 }
 
 const RhythmDetector::RecordData &RhythmDetector::GetRecord(
     float startBeat, float endBeat, bool finalize, Symbol s, TextStream *stream
 ) {
-    if (mRecordData.mStartBeat == startBeat && mRecordData.mEndBeat == endBeat) {
+    if (mRecords.mStartBeat == startBeat && mRecords.mEndBeat == endBeat) {
         if (finalize) {
             AnalyzeData(
                 unk38,
-                mRecordData.mRating,
-                mRecordData.unk14,
+                mRecords.mRating,
+                mRecords.unk14,
                 mRhythmDecay,
                 mToleranceFactor,
                 true,
@@ -648,27 +649,27 @@ const RhythmDetector::RecordData &RhythmDetector::GetRecord(
                 gLog,
                 stream
             );
-            mRecordData.mFinalized = true;
+            mRecords.mFinalized = true;
         }
     } else {
-        if (!mRecordData.mFinalized) {
+        if (!mRecords.mFinalized) {
             MILO_NOTIFY(
                 "new rhythm detector window w/o finalization [%.1f,%.1f] to [%.1f, %.1f]",
-                mRecordData.mStartBeat,
-                mRecordData.mEndBeat,
+                mRecords.mStartBeat,
+                mRecords.mEndBeat,
                 startBeat,
                 endBeat
             );
         }
         ClearData();
-        mRecordData.mStartBeat = startBeat;
-        mRecordData.mEndBeat = endBeat;
-        mRecordData.mFinalized = false;
-        mRecordData.mEndSeconds = -1;
-        mRecordData.mStartSeconds = -1;
-        mRecordData.mFrameData.clear();
+        mRecords.mStartBeat = startBeat;
+        mRecords.mEndBeat = endBeat;
+        mRecords.mFinalized = false;
+        mRecords.mEndSeconds = -1;
+        mRecords.mStartSeconds = -1;
+        mRecords.mFrameData.clear();
     }
-    return mRecordData;
+    return mRecords;
 }
 
 void RhythmDetector::ProcessFrames() {
@@ -677,14 +678,14 @@ void RhythmDetector::ProcessFrames() {
     bool b2 = false;
     if (!frames.empty()) {
         float time = frames.front().mBeat;
-        EraseNewerData(mRecordData.mFrameData, time);
+        EraseNewerData(mRecords.mFrameData, time);
         EraseNewerData(mFrameData, time);
         FOREACH (it, frames) {
             mFrameData.push_back(*it);
             int lastBeat = mLastFrame.mBeat * 10;
             int curBeat = it->mBeat * 10;
             int i11 = (curBeat - lastBeat) % 40;
-            if (!mLastFrame.mJointVelocities.empty()) {
+            if (!mLastFrame.mJointVelocities.empty() && i11 > 0) {
                 for (int i = 0; i < i11; i++) {
                     unk38.push_back(BlendFrameDataToBeat(
                         mLastFrame, *it, (float)(i + lastBeat + 1) / 10
@@ -736,8 +737,8 @@ void RhythmDetector::ProcessFrames() {
             static Symbol blank("");
             AnalyzeData(
                 unk38,
-                mRecordData.mRating,
-                mRecordData.unk14,
+                mRecords.mRating,
+                mRecords.unk14,
                 mRhythmDecay,
                 mToleranceFactor,
                 false,
