@@ -15,10 +15,10 @@
 #include "utl/TimeConversion.h"
 
 HamAudio::HamAudio()
-    : mFileLoader(0), mAudioData(0), mCurrSongInfo(0), mSongStream(0), mStreamEnabled(0),
+    : mAudioLoader(0), mAudioData(0), mCurrSongInfo(0), mSongStream(0), mStreamEnabled(0),
       mMasterFader(Hmx::Object::New<Fader>()), mMuteMaster(0), mInitSend(0) {
-    mSongStreams[0] = 0;
-    mSongStreams[1] = 0;
+    mSongStreams[0] = nullptr;
+    mSongStreams[1] = nullptr;
     mCrossFaders[0] = Hmx::Object::New<Fader>();
     mCrossFaders[1] = Hmx::Object::New<Fader>();
 }
@@ -34,8 +34,10 @@ BEGIN_HANDLERS(HamAudio)
     HANDLE_ACTION(toggle_mute_master, ToggleMuteMaster())
     HANDLE_ACTION(set_mute_master, SetMuteMaster(_msg->Int(2)))
     HANDLE_ACTION(print_faders, PrintFaders())
-    HANDLE_EXPR(num_channels, (int)mChannels.size())
-    HANDLE_ACTION(set_channel_volume, SetChannelVolume(_msg->Int(2), _msg->Float(3)))
+    HANDLE_EXPR(num_channels, (int)mChannelFaders.size())
+    HANDLE_ACTION(
+        set_channel_volume, mChannelFaders[_msg->Int(2)]->SetVolume(_msg->Float(3))
+    )
     HANDLE_ACTION_IF(
         set_track_volume,
         mTracks[_msg->Sym(2)],
@@ -62,7 +64,7 @@ END_PROPSYNCS
 
 bool HamAudio::IsReady() {
     if (!mSongStream && !mAudioData) {
-        if (mFileLoader && mFileLoader->IsLoaded()) {
+        if (mAudioLoader && mAudioLoader->IsLoaded()) {
             FinishLoad();
         } else
             return false;
@@ -84,8 +86,8 @@ void HamAudio::SetPaused(bool pause) {
 }
 
 void HamAudio::Poll() {
-    if (gMiloTool && mFileLoader && !mFileLoader->IsLoaded()) {
-        mFileLoader->PollLoading();
+    if (gMiloTool && mAudioLoader && !mAudioLoader->IsLoaded()) {
+        mAudioLoader->PollLoading();
     }
     PollCrossfade();
 }
@@ -100,10 +102,6 @@ float HamAudio::GetTime() const {
 void HamAudio::SetMasterVolume(float vol) {
     mMasterVolume = vol;
     UpdateMasterFader();
-}
-
-void HamAudio::SetChannelVolume(int channel, float volume) {
-    mChannels[channel]->SetVolume(volume);
 }
 
 void HamAudio::SetMuteMaster(bool mute) {
@@ -134,7 +132,7 @@ void HamAudio::Jump(float f1) {
         mSongStream->Stop();
         mCrossFaders[0]->SetVolume(0);
         mCrossFaders[1]->SetVolume(kDbSilence);
-        mActiveCrossfade.mXstate = CFS_UNSET;
+        mActiveCrossfade.state = CFS_UNSET;
         if (mSongStreams[1]) {
             mSongStreams[1]->Stop();
         }
@@ -147,11 +145,11 @@ void HamAudio::ClearLoop() {
     if (GetSongStream()) {
         GetSongStream()->ClearJump();
     }
-    mQueuedCrossfade.mXstate = CFS_UNSET;
+    mQueuedCrossfade.state = CFS_UNSET;
 }
 
 void HamAudio::DeleteFaders() {
-    DeleteAll(mChannels);
+    DeleteAll(mChannelFaders);
     FOREACH (it, mTracks) {
         RELEASE(it->second);
     }
@@ -167,7 +165,7 @@ void HamAudio::Clear() {
     RELEASE(mSongStreams[0]);
     RELEASE(mSongStreams[1]);
     mSongStream = nullptr;
-    RELEASE(mFileLoader);
+    RELEASE(mAudioLoader);
     if (mAudioData) {
         MemFree(mAudioData);
         mAudioData = nullptr;
@@ -175,8 +173,8 @@ void HamAudio::Clear() {
     }
     mCurrSongInfo = nullptr;
     DeleteFaders();
-    mQueuedCrossfade.mXstate = CFS_UNSET;
-    mActiveCrossfade.mXstate = CFS_UNSET;
+    mQueuedCrossfade.state = CFS_UNSET;
+    mActiveCrossfade.state = CFS_UNSET;
 }
 
 void HamAudio::Load(SongInfo *song_info, bool stream) {
@@ -190,7 +188,7 @@ void HamAudio::Load(SongInfo *song_info, bool stream) {
         FinishLoad();
     } else {
         String moggStr(MakeString("%s.mogg", str.c_str()));
-        mFileLoader = new FileLoader(
+        mAudioLoader = new FileLoader(
             moggStr.c_str(), moggStr.c_str(), kLoadFront, 0, false, true, 0, "main"
         );
     }
@@ -258,31 +256,31 @@ void HamAudio::SetCrossfadeJump(float fromMs, float toMs, float fadeMs) {
     MILO_ASSERT_FMT(
         mSongStreams[0] && mSongStreams[1], "Crossfade requires 2 song streams"
     );
-    if (mQueuedCrossfade.mXstate != CFS_UNSET) {
+    if (mQueuedCrossfade.state != CFS_UNSET) {
         MILO_NOTIFY("Stomping on current queued crossfade");
     }
     Crossfade &fade = mQueuedCrossfade;
     mQueuedCrossfade.fadeMs = fadeMs;
-    mQueuedCrossfade.mXtoMs = toMs;
-    mQueuedCrossfade.mXfromMs = fromMs;
-    mQueuedCrossfade.mXstate = CFS_READY;
+    mQueuedCrossfade.toMs = toMs;
+    mQueuedCrossfade.fromMs = fromMs;
+    mQueuedCrossfade.state = CFS_READY;
     bool skip = false;
-    if (fade.mXfromMs - fade.fadeMs / 2 <= 0) {
+    if (fade.fromMs - fade.fadeMs / 2 <= 0) {
         MILO_NOTIFY(
             "Crossfade begins before start of song. Setting up hard jump instead of crossfade."
         );
         skip = true;
     }
-    if (mActiveCrossfade.mXstate > CFS_READY
-        && fade.mXfromMs - fade.fadeMs / 2
-            <= mActiveCrossfade.fadeMs / 2 + mActiveCrossfade.mXtoMs) {
+    if (mActiveCrossfade.state > CFS_READY
+        && fade.fromMs - fade.fadeMs / 2
+            <= mActiveCrossfade.fadeMs / 2 + mActiveCrossfade.toMs) {
         MILO_NOTIFY(
             "Crossfade begins before existing crossfade ends. Setting up hard jump instead of crossfade."
         );
         skip = true;
     }
     if (skip) {
-        mQueuedCrossfade.mXstate = CFS_UNSET;
+        mQueuedCrossfade.state = CFS_UNSET;
     }
     SetLoop(toMs, fromMs, mSongStreams[0]);
 }
@@ -308,9 +306,9 @@ void HamAudio::SetLoop(float startMs, float endMs, Stream *stream) {
 }
 
 void HamAudio::FinishLoad() {
-    if (mFileLoader) {
-        mAudioData = mFileLoader->GetBuffer(&mAudioDataSize);
-        RELEASE(mFileLoader);
+    if (mAudioLoader) {
+        mAudioData = mAudioLoader->GetBuffer(&mAudioDataSize);
+        RELEASE(mAudioLoader);
         mSongStreams[0] =
             TheSynth->NewBufStream(mAudioData, mAudioDataSize, "mogg", 0.25f, true);
         mSongStreams[1] =
@@ -329,12 +327,12 @@ void HamAudio::FinishLoad() {
             MILO_ASSERT(pans.size() == numChannels, 0x9D);
             for (int c = 0; c < numChannels; c++) {
                 Fader *curFader;
-                if (c >= mChannels.size()) {
+                if (c >= mChannelFaders.size()) {
                     curFader = Hmx::Object::New<Fader>();
                     curFader->SetVolume(vols[c]);
-                    mChannels.push_back(curFader);
+                    mChannelFaders.push_back(curFader);
                 } else {
-                    curFader = mChannels[c];
+                    curFader = mChannelFaders[c];
                 }
                 mSongStreams[i]->ChannelFaders(c).Add(curFader);
                 mSongStreams[i]->SetPan(c, pans[c]);

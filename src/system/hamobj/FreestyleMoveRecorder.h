@@ -3,14 +3,13 @@
 #include "gesture/BaseSkeleton.h"
 #include "gesture/Skeleton.h"
 #include "gesture/SkeletonViz.h"
+#include "hamobj/Ham.h"
 #include "obj/Data.h"
 #include "os/Debug.h"
 #include "rndobj/Tex.h"
 #include "utl/MemMgr.h"
 #include "utl/Str.h"
 #include "utl/Symbol.h"
-
-#define MAX_FREESTYLE_MOVES 4
 
 // size 0x110
 class FreestyleMoveRecorder : public SkeletonCallback {
