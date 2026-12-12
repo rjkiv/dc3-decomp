@@ -330,6 +330,27 @@ void SongCollision::CheckCollision(
     songCollOutput.mCollision = (f15 - sCollisionTolerance) > vb0len;
 }
 
+bool SongCollision::Equals(SongCollision *collision) {
+    if (!collision) {
+        return false;
+    }
+    for (int i = 0; i < kNumDifficulties; i++) {
+        if (mDiffBeatCollisions[i].size() != collision->mDiffBeatCollisions[i].size()) {
+            return false;
+        }
+        for (int j = 0; j < mDiffBeatCollisions[i].size(); j++) {
+            auto &myBCD = mDiffBeatCollisions[i][j];
+            auto &otherBCD = collision->mDiffBeatCollisions[i][j];
+            if (!NearlyEqual(myBCD.mMaxX, otherBCD.mMaxX)
+                || !NearlyEqual(myBCD.mMinX, otherBCD.mMinX)
+                || !NearlyZero(Distance(myBCD.mOffset, otherBCD.mOffset))) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 void SongCollision::Update(MoveDir *moves) {
     if (moves) {
         MILO_ASSERT(TheGameData, 0xFB);
@@ -359,10 +380,10 @@ void SongCollision::Update(MoveDir *moves) {
                         data.Set(minX, maxX, startXfm, dancer->WorldXfm());
                         mDiffBeatCollisions[i].push_back(data);
                     }
+                    current_beat = beat;
                     startXfm = dancer->WorldXfm();
                     maxX = 0;
                     minX = 0;
-                    current_beat = beat;
                 }
                 bones_min_max_x(minX, maxX, usefulBones, startXfm);
             }
