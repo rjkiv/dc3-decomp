@@ -601,7 +601,10 @@ void BustAMovePanel::Poll() {
     }
     mActiveSide = TheGameData->Player(which)->Side();
     const Skeleton *skel = TheGameData->Player(which)->GetSkeleton();
-    int id = skel ? skel->SkeletonIndex() : -1;
+    int skelIdx = -1;
+    if (skel)
+        skelIdx = skel->SkeletonIndex();
+    int id = skelIdx;
     mRecorder->SetVal44(id);
     if (mState == kBAMState_Recording || mState == kBAMState_CountIn) {
         mRecordedSkeletonIndex = id;
@@ -615,19 +618,20 @@ void BustAMovePanel::Poll() {
         mMoveScore = mRecorder->GetScore(id, 0, -1.0f, false);
         mPhraseMeter[mActiveSide]->SetShowing(true);
         float f36 = mMoveScore;
-        int i22 = 2;
+        unsigned int i22 = 2;
         float f33 = 1;
         while (true) {
             if (i22 & 1) {
                 f33 *= f36;
             }
-            i22 = (i22 << 0x20) >> 0x21;
+            i22 >>= 1;
             if (i22 == 0)
                 break;
             f36 *= f36;
         }
-        f36 = MsToBeat(mRecordTime * 1000);
-        mPhraseMeter[mActiveSide]->SetRatingFrac(f33 * 1.40f, 4.0f - f36);
+        mPhraseMeter[mActiveSide]->SetRatingFrac(
+            f33 * 1.40f, 4.0f - MsToBeat(mRecordTime * 1000)
+        );
         id = mRecordedSkeletonIndex;
     } else if (mState == kBAMState_ShowMoveSequence) {
         for (int i = 0; i < 2; i++) {
@@ -638,13 +642,13 @@ void BustAMovePanel::Poll() {
             mSequenceMoveScore[0] = mRecorder->GetScore(skelIdx, i, -1, false);
             mPhraseMeter[side]->SetShowing(true);
             float f36 = mSequenceMoveScore[0];
-            int i22 = 2;
+            unsigned int i22 = 2;
             float f33 = 1;
             while (true) {
                 if (i22 & 1) {
                     f33 *= f36;
                 }
-                i22 = (i22 << 0x20) >> 0x21;
+                i22 >>= 1;
                 if (i22 == 0)
                     break;
                 f36 *= f36;
@@ -666,7 +670,8 @@ void BustAMovePanel::Poll() {
         for (ObjDirItr<DepthBuffer3D> it(mVisualizer->DataDir(), true); it != nullptr;
              ++it) {
             const char *left = strstr(it->Name(), "_left");
-            if ((!left || !b15) && (left || b15)) {
+            bool isLeft = left != 0;
+            if ((!isLeft || !b15) && (isLeft || b15)) {
                 it->SetPlayerPalette(blue);
             } else {
                 it->SetPlayerPalette(pink);
@@ -674,7 +679,7 @@ void BustAMovePanel::Poll() {
         }
         unk9bc = -1;
     } else if (unk9bc != which) {
-        bool pink = GetPlayerColor(0) == "pink";
+        bool pink = GetPlayerColor(which) == "pink";
         RndTex *tex;
         if (pink) {
             tex = mVisualizer->DataDir()->Find<RndTex>("gradient_pink.tex");
@@ -756,14 +761,14 @@ void BustAMovePanel::Poll() {
     int i68 = TheTaskMgr.Beat() + 0.5f;
     int i;
     for (i = 0; i < mSongStructure.size(); i++) {
-        i68 += mSongStructure[i];
+        i68 += mSongStructure[i] * -4;
         if (i68 < 0)
             break;
     }
     for (int j = 0; j < mSongStructure.size(); j++) {
         frame->AddScreenString(
-            MakeString("%d", mSongStructure[i]),
-            Vector2((float)i68 * 0.02f + 0.1f, 0.08f),
+            MakeString("%d", mSongStructure[j]),
+            Vector2((float)j * 0.02f + 0.1f, 0.08f),
             i == j ? Hmx::Color(0, 1, 0) : Hmx::Color(1, 1, 1)
         );
     }
