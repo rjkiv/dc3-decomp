@@ -85,7 +85,7 @@ private:
     /** See HamAudio::SetCrossfadeJump for usage details */
     Crossfade mQueuedCrossfade; // 0x5c
     /** See HamAudio::SetCrossfadeJump for usage details */
-    Crossfade mActiveCrossfade;
+    Crossfade mActiveCrossfade; // 0x6c
     Fader *mCrossFaders[2]; // 0x7c
     std::vector<Fader *> mChannelFaders; // 0x84
     std::map<Symbol, Fader *> mTracks; // 0x90
