@@ -45,22 +45,25 @@ void FreestyleMotionFilter::UpdateFilters(SkeletonUpdateData const &data) {
         if (playerSkel) {
             mFrameMoveMs = 0.0f;
             for (int i = 0; i < kNumJoints; i++) {
-                SkeletonJoint j = (SkeletonJoint)i;
                 Vector3 velocity;
                 int vel_ms;
                 if (playerSkel->Velocity(
                         data.mHistory,
                         kCoordCamera,
-                        j,
+                        (SkeletonJoint)i,
                         playerSkel->ElapsedMs(),
                         velocity,
                         vel_ms
                     )
-                    && playerSkel->JointConf(j) == kConfidenceTracked) {
-                    float lensq = LengthSquared(velocity);
-                    if (lensq > mVelocityThreshold) {
+                    && playerSkel->JointConf((SkeletonJoint)i) == kConfidenceTracked) {
+                    float x = velocity.x * velocity.x;
+                    float y = velocity.y * velocity.y;
+                    float z = velocity.z * velocity.z;
+                    float lensq = x + z;
+                    // float lensq = LengthSquared(velocity);
+                    if (lensq + y > mVelocityThreshold) {
+                        mMovement = sqrtf(x + y + z);
                         mFrameMoveMs = playerSkel->ElapsedMs();
-                        mMovement = sqrtf(lensq);
                         return;
                     }
                 }
