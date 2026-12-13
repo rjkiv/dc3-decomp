@@ -902,21 +902,22 @@ DataNode OnCycleAutoplay(DataArray *a) {
         autoplay = sAutoplayStates.back();
     } else {
         int idx = 0;
-        int size = sAutoplayStates.size();
-        for (; idx < size; idx++) {
+        for (; idx < sAutoplayStates.size(); idx++) {
             if (sAutoplayStates[idx] == autoplay) {
                 break;
             }
         }
-        if (idx == 0) {
-            autoplay = sAutoplayStates[0];
+        int size = sAutoplayStates.size();
+        int mod;
+        if (size == 0) {
+            mod = 0;
         } else {
-            int mod = (idx + 1) % size;
+            mod = (idx + 1) % size;
             if (mod < 0) {
                 mod += size;
             }
-            autoplay = sAutoplayStates[mod];
         }
+        autoplay = sAutoplayStates[mod];
     }
     player_data->SetAutoplay(autoplay);
     return autoplay;
