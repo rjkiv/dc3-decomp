@@ -20,7 +20,9 @@
 #include "rndobj/Tex.h"
 #include "stl/_vector.h"
 #include "utl/FileStream.h"
+#include "utl/OSCMessenger.h"
 #include "utl/Symbol.h"
+#include <float.h>
 
 static FreestyleMoveRecorder *sStaticFreestyleMoveRecorder;
 static DancerSkeleton sLastComparedDancerSkel;
@@ -478,4 +480,82 @@ float FreestyleMoveRecorder::GetScore(
         }
         return total;
     }
+}
+
+void FreestyleMoveRecorder::CalcFrameScore(
+    FreestyleFrameScores &scores,
+    const FreestyleMoveFrame *frames,
+    int numFrames,
+    const BaseSkeleton *liveSkel,
+    float ms
+) const {
+    struct TemporalWindow {
+        int frame;
+        float contribution;
+    };
+    std::vector<TemporalWindow> windowedFrames;
+    float windowFloat = TheOSCMessenger.GetFloat("/temporalwindow", 250);
+
+    float f17 = FLT_MAX;
+    int idx = 0;
+    for (int i = 0; i < numFrames; i++) {
+        float time = fabsf(frames[i].mTime - ms);
+        if (time < f17) {
+            f17 = time;
+            idx = i;
+        }
+        if (time < windowFloat) {
+            TemporalWindow tw;
+            tw.frame = i;
+            float f10 = powf(time, 2) / powf(windowFloat / 2, 2);
+            tw.contribution = powf(2.718280076980591, -f10);
+            windowedFrames.push_back(tw);
+        }
+    }
+    if (windowedFrames.empty()) {
+        TemporalWindow tw;
+        tw.frame = idx;
+        tw.contribution = 1;
+        windowedFrames.push_back(tw);
+    }
+
+    float f16 = 0;
+    if (liveSkel) {
+        for (int i = 0; i < windowedFrames.size(); i++) {
+            int curFrame = windowedFrames[i].frame;
+            float curContrib = windowedFrames[i].contribution;
+            if (curFrame == idx) {
+                curContrib = 1;
+            }
+            float dispImportance;
+            float disp = CompareSkeletonJointDisplacement(
+                             frames, curFrame, liveSkel, dispImportance
+                         )
+                * curContrib;
+            float f10 = dispImportance * disp;
+            float wt = TheOSCMessenger.GetFloat("/poserrorweight", 3.5f);
+            float pos =
+                CompareSkeletonPositions(&frames[curFrame].mSkeleton, liveSkel, wt);
+            float posmult = pos * curContrib;
+            float max = Max(f10, posmult);
+            if (max != 0) {
+                if (max == f10) {
+                    f16 += f10 / dispImportance;
+                } else if (max == posmult) {
+                    f16 += posmult;
+                }
+            }
+        }
+    }
+
+    float clamped = Clamp(0.0f, 1.0f, f16);
+    TheOSCMessenger.SendOSCFloat("/framescore", clamped);
+
+    scores.mFrameScores[idx] = Max(clamped, scores.mFrameScores[idx]);
+
+    int i4 = idx + 1;
+    if (scores.mNumFrames >= i4) {
+        i4 = scores.mNumFrames;
+    }
+    scores.mNumFrames = i4;
 }
