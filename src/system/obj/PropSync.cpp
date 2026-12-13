@@ -115,7 +115,7 @@ bool PropSync(Hmx::Matrix3 &mtx, DataNode &node, DataArray *_prop, int _i, PropO
     } else {
         static Symbol x_scale("x_scale");
         if (sym == x_scale) {
-            float len = Length(mtx.x);
+            float len = sqrt(Dot(mtx[0], mtx[0]));
             float synced = len;
             result = PropSync(synced, node, _prop, _i + 1, _op);
             if (_op != kPropGet) {
@@ -129,7 +129,7 @@ bool PropSync(Hmx::Matrix3 &mtx, DataNode &node, DataArray *_prop, int _i, PropO
         }
         static Symbol y_scale("y_scale");
         if (sym == y_scale) {
-            float len = Length(mtx.y);
+            float len = std::sqrt(Dot(mtx.y, mtx.y));
             float synced = len;
             result = PropSync(synced, node, _prop, _i + 1, _op);
             if (_op != kPropGet) {
@@ -143,7 +143,7 @@ bool PropSync(Hmx::Matrix3 &mtx, DataNode &node, DataArray *_prop, int _i, PropO
         }
         static Symbol z_scale("z_scale");
         if (sym == z_scale) {
-            float len = Length(mtx.z);
+            float len = std::sqrt(Dot(mtx.z, mtx.z));
             float synced = len;
             result = PropSync(synced, node, _prop, _i + 1, _op);
             if (_op != kPropGet) {
