@@ -304,7 +304,7 @@
             "system/gesture/Skeleton.cpp": "NonMatching",
             "system/gesture/SkeletonClip.cpp": "NonMatching",
             "system/gesture/SkeletonDir.cpp": "Matching",
-            "system/gesture/SkeletonExtentTracker.cpp": "NonMatching",
+            "system/gesture/SkeletonExtentTracker.cpp": "Matching",
             "system/gesture/SkeletonHistory.cpp": "Matching",
             "system/gesture/SkeletonQualityFilter.cpp": "NonMatching",
             "system/gesture/SkeletonRecoverer.cpp": "Matching",

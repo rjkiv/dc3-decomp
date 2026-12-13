@@ -22,7 +22,7 @@ namespace {
         int dstPitchGutter,
         int srcPitchGutter,
         unsigned short *__restrict dst,
-        unsigned short *__restrict depthsrc
+        const unsigned short *__restrict depthsrc
     ) {
         for (int i = 0; i < 240; i++) {
             for (int j = 0; j < 320; j++) {
