@@ -597,7 +597,7 @@ void Game::LoadNewSong(Symbol s1, Symbol s2) {
     mUsingMoveGraph = TheGameMode->Property("use_movegraph")->Int();
     if (s1 != s2) {
         RELEASE(mSongInfo);
-        mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(s2));
+        mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(Symbol(s2)));
         mMaster->LoadOnlySongData(mSongInfo, true, kHamSongData_NoValidation);
         MultiTempoTempoMap *other =
             static_cast<MultiTempoTempoMap *>(HamSongData::sInstance->GetTempoMap());
