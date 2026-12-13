@@ -110,9 +110,8 @@ extern Debug TheDebug;
 extern const char *kAssertStr;
 
 #define MILO_ASSERT(cond, line)                                                          \
-    if (!(cond)) {                                                                       \
-        TheDebugFailer << MakeString(kAssertStr, __FILE__, line, #cond);                 \
-    }
+    if (!(cond))                                                                         \
+    TheDebugFailer << MakeString(kAssertStr, __FILE__, line, #cond)
 
 #define MILO_ASSERT_FMT(cond, ...)                                                       \
     do {                                                                                 \
