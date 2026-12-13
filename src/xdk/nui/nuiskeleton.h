@@ -74,7 +74,32 @@ HRESULT NuiSkeletonSetTrackedSkeletons(DWORD TrackingIDs[2]);
 
 // these have C++ definitions
 XMMATRIX NuiTransformMatrixLevel(XMVECTOR vNormalToGravity);
-void NuiTransformSkeletonToDepthImage(
+
+inline void NuiTransformSkeletonToDepthImage(
     XMVECTOR vPoint, LONG *plDepthX, LONG *plDepthY, USHORT *pusDepthValue
-);
-void NuiTransformSkeletonToDepthImage(XMVECTOR vPoint, FLOAT *pfDepthX, FLOAT *pfDepthY);
+) {
+    if (plDepthX && plDepthY && pusDepthValue) {
+        if (vPoint.z > 1.1920929e-07f) {
+            *plDepthX = (1 / vPoint.z) * vPoint.x * 285.63f + 160.0f;
+            *plDepthY = -(1 / vPoint.z) * vPoint.y * 285.63f + 120.0f;
+            *pusDepthValue = (USHORT)(vPoint.z * 1000) << 3;
+        } else {
+            *plDepthX = 0;
+            *plDepthY = 0;
+            *pusDepthValue = 0;
+        }
+    }
+}
+
+inline void
+NuiTransformSkeletonToDepthImage(XMVECTOR vPoint, FLOAT *pfDepthX, FLOAT *pfDepthY) {
+    if (pfDepthX && pfDepthY) {
+        if (vPoint.z > 1.1920929e-07f) {
+            *pfDepthX = (1 / vPoint.z) * vPoint.x * 285.63f + 160.0f;
+            *pfDepthY = -(1 / vPoint.z) * vPoint.y * 285.63f + 120.0f;
+        } else {
+            *pfDepthX = 0;
+            *pfDepthY = 0;
+        }
+    }
+}

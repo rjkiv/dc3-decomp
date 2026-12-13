@@ -298,7 +298,7 @@
             "system/gesture/HandsUpGestureFilter.cpp": "Matching",
             "system/gesture/HighFiveGestureFilter.cpp": "Matching",
             "system/gesture/IdentityInfo.cpp": "Matching",
-            "system/gesture/JointUtl.cpp": "NonMatching",
+            "system/gesture/JointUtl.cpp": "Matching",
             "system/gesture/LiveCameraInput.cpp": "NonMatching",
             "system/gesture/NavigationSkeletonDir.cpp": "Matching",
             "system/gesture/Skeleton.cpp": "NonMatching",
