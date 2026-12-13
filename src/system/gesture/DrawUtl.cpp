@@ -5,6 +5,7 @@
 #include "gesture/SkeletonUpdate.h"
 #include "math/Color.h"
 #include "math/Geo.h"
+#include "os/Debug.h"
 #include "rndobj/Rnd.h"
 #include "rndobj/Tex.h"
 #include "rndobj/Utl.h"
@@ -161,23 +162,97 @@ void SetDrawSpace(float x, float y, float z) {
 }
 
 bool UpdateBufferTex(
-    LiveCameraInput *cam, RndTex *tex, LiveCameraInput::BufferType bufType, GestureMgr *gm
+    LiveCameraInput *input,
+    RndTex *tex,
+    LiveCameraInput::BufferType bufType,
+    GestureMgr *gm
 ) {
     START_AUTO_TIMER("draw_natal_buffer");
     MILO_ASSERT(bufType < LiveCameraInput::kBufferNum, 0x12b);
-    if (cam == nullptr) {
+    if (input == nullptr) {
         return false;
     }
     MILO_ASSERT(tex, 0x130);
     MILO_ASSERT(tex->Bpp() == 16, 0x131);
     MILO_ASSERT(tex->GetType() == RndTex::kScratch, 0x132);
-    // tex->TexelsLock(); seemingly pulls param out of nowehere
+    int width = tex->Width();
+    int height = tex->Height();
+    void *output = nullptr;
+    tex->TexelsLock(output);
+    unsigned short *pOutput = (unsigned short *)output;
     if (bufType == LiveCameraInput::kBufferColor) {
-        auto bufStream = cam->StreamBufferData(LiveCameraInput::kBufferColor);
-        if (bufStream != nullptr) {
+        void *stream = input->StreamBufferData(LiveCameraInput::kBufferColor);
+        if (stream != nullptr) {
+            LiveCameraInput::LockedRect colorTexels;
+            input->LockStream(stream, colorTexels);
+
+            unsigned int *src = (unsigned int *)colorTexels.mBits;
+            int dstPitchGutter = tex->TexelsPitch() / sizeof(unsigned short) - 640;
+            int srcPitchGutter = colorTexels.mPitch / sizeof(unsigned int) - 320;
+
+            for (int i = 0; i < 480; i++) {
+                for (int j = 0; j < 320; j++) {
+                    unsigned int cur = *src++;
+                    int u = (cur >> 24) - 0x80;
+                    int v = (cur >> 8 & 0xFF) - 0x80;
+                    int y1 = cur >> 0x10 & 0xFF;
+                    int y2 = cur & 0xFF;
+                    *pOutput++ = YUVtoRGB(y1, u, v);
+                    *pOutput++ = YUVtoRGB(y2, u, v);
+                }
+                pOutput += dstPitchGutter;
+                src += srcPitchGutter;
+            }
+            input->UnlockStream(stream);
         }
+    } else if (bufType == LiveCameraInput::kBufferPlayerColor) {
+        void *colorData = input->StreamBufferData(LiveCameraInput::kBufferColor);
+        void *depthData = input->StreamBufferData(LiveCameraInput::kBufferDepth);
+        LiveCameraInput::LockedRect colorTexels;
+        LiveCameraInput::LockedRect texels;
+        input->LockStream(colorData, colorTexels);
+        input->LockStream(depthData, texels);
+        unsigned int *colorSrc = (unsigned int *)colorTexels.mBits;
+        unsigned short *depthSrc = (unsigned short *)texels.mBits;
+        for (int i = 0; i < 480; i++) {
+            for (int j = 0; j < 640; j++) {
+                if (depthSrc[j / 2] & 3) {
+                    unsigned int cur = colorSrc[j];
+                    pOutput[j] =
+                        (cur >> 5) & 0x7e0 | (cur >> 3) & 0x1f | (cur >> 8) & 0xf800;
+                } else {
+                    pOutput[j] = 0;
+                }
+            }
+            pOutput += tex->TexelsPitch() / sizeof(unsigned short);
+            colorSrc += colorTexels.mPitch / sizeof(unsigned int);
+            if (i & 1) {
+                depthSrc += texels.mPitch / sizeof(unsigned short);
+            }
+        }
+        input->UnlockStream(colorData);
+        input->UnlockStream(depthData);
+    } else {
+        MILO_ASSERT(gm, 0x191);
+        void *stream = input->StreamBufferData(bufType);
+        LiveCameraInput::LockedRect texels;
+        input->LockStream(stream, texels);
+        unsigned short *src = (unsigned short *)texels.mBits;
+        MILO_ASSERT(width == 320 && height == 240, 0x19A);
+        if (src) {
+            int srcPitchGutter = texels.mPitch / sizeof(unsigned short) - 320;
+            int dstPitchGutter = tex->TexelsPitch() / sizeof(unsigned short) - 320;
+            if (bufType == LiveCameraInput::kBufferDepth) {
+                CopyDepth(dstPitchGutter, srcPitchGutter, pOutput, src);
+            } else {
+                MILO_ASSERT(LiveCameraInput::kBufferPlayer == bufType, 0x1A5);
+                CopyPlayerMask(srcPitchGutter, pOutput, src, gm->GetActiveSkeletonIndex());
+            }
+        }
+        input->UnlockStream(stream);
     }
-    return false;
+    tex->TexelsUnlock();
+    return true;
 }
 
 void DrawBufferMat(RndMat *mat, Hmx::Rect &rect) {
