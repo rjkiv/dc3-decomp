@@ -189,9 +189,9 @@ void RhythmBattle::Poll() {
                 if (TheUI->FocusPanel() && mIntroOver && !mOutroBegun) {
                     const Skeleton *skeleton1 = TheGameData->Player(0)->GetSkeleton();
                     if (skeleton1) {
-                        mRecorder->SetVal44(skeleton1->SkeletonIndex());
+                        mRecorder->SetSkeletonIndex(skeleton1->SkeletonIndex());
                     } else {
-                        mRecorder->SetVal44(-1);
+                        mRecorder->SetSkeletonIndex(-1);
                     }
                     mRecorder->Poll();
                     Skeleton *skeleton2 = TheGestureMgr->GetSkeletonByTrackingID(

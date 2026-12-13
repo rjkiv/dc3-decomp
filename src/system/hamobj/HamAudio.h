@@ -17,11 +17,11 @@ enum CrossfadeState {
 class HamAudio : public Hmx::Object, public HxAudio {
 public:
     struct Crossfade {
-        Crossfade() : mXstate(CFS_UNSET) {}
-        float mXfromMs;
-        float mXtoMs;
-        float fadeMs;
-        CrossfadeState mXstate;
+        Crossfade() : state(CFS_UNSET) {}
+        float fromMs; // 0x0
+        float toMs; // 0x4
+        float fadeMs; // 0x8
+        CrossfadeState state; // 0xc
     };
 
     HamAudio();
@@ -38,39 +38,42 @@ public:
     virtual Stream *GetSongStream() { return mSongStream; }
     virtual void SetMasterVolume(float);
 
-    void SetMuteMaster(bool mute);
-    void SetChannelVolume(int, float);
-    void SetLoop(float, float);
-    void ClearLoop();
-    void Jump(float);
+    void Load(SongInfo *song_info, bool stream);
     void FinishLoad();
+    Stream *GetSongStream() const { return mSongStream; }
     bool Fail();
     bool IsFinished() const;
-    void Load(SongInfo *, bool);
+    // public: bool IsPlaying();
     void Play();
-    bool GetCurrLoopMarkers(float &, float &) const;
-    bool GetCurrLoopBeats(int &, int &) const;
-    void SetCrossfadeJump(float, float, float);
-
-    void SetBackgroundVolume(float);
-    void SetForegroundVolume(float);
-    void SetStereo(bool);
-
-    DataNode OnGetCurrentLoopBeats(DataArray *);
-    DataNode OnSetCrossfadeJump(DataArray *);
+    void Jump(float ms);
+    void SetCrossfadeJump(float fromMs, float toMs, float fadeMs);
+    DataNode OnSetCrossfadeJump(DataArray *a);
+    void SetMuteMaster(bool mute);
+    void ToggleMuteMaster();
+    void SetForegroundVolume(float volume);
+    void SetBackgroundVolume(float volume);
+    void SetStereo(bool on);
+    // public: float GetMasterVolume() const;
+    // public: float GetForegroundVolume() const;
+    // public: float GetBackgroundVolume() const;
+    void SetLoop(float startBeat, float endBeat);
+    void ClearLoop();
+    bool GetCurrLoopBeats(int &startBeats, int &endBeats) const;
+    bool GetCurrLoopMarkers(float &startMs, float &endMs) const;
+    DataNode OnGetCurrentLoopBeats(DataArray *a);
 
 private:
-    void UpdateMasterFader();
+    void SetLoop(float startMs, float endMs, Stream *stream);
     void Clear();
-    void ToggleMuteMaster();
+    // private: void AddPlayTrack();
+    void UpdateMasterFader();
     void PrintFaders();
-    void PollCrossfade();
     void DeleteFaders();
-    void SetLoop(float, float, Stream *);
+    void PollCrossfade();
 
-    FileLoader *mFileLoader; // 0x30
-    void *mAudioData; // 0x34 - file
-    int mAudioDataSize; // 0x38 - file size
+    FileLoader *mAudioLoader; // 0x30
+    void *mAudioData; // 0x34
+    int mAudioDataSize; // 0x38
     SongInfo *mCurrSongInfo; // 0x3c
     Stream *mSongStream; // 0x40
     Stream *mSongStreams[2]; // 0x44
@@ -78,12 +81,12 @@ private:
     Fader *mMasterFader; // 0x50
     float mMasterVolume; // 0x54
     bool mMuteMaster; // 0x58
-    bool mInitSend;
+    bool mInitSend; // 0x59
     /** See HamAudio::SetCrossfadeJump for usage details */
     Crossfade mQueuedCrossfade; // 0x5c
     /** See HamAudio::SetCrossfadeJump for usage details */
-    Crossfade mActiveCrossfade;
+    Crossfade mActiveCrossfade; // 0x6c
     Fader *mCrossFaders[2]; // 0x7c
-    std::vector<Fader *> mChannels; // 0x84
+    std::vector<Fader *> mChannelFaders; // 0x84
     std::map<Symbol, Fader *> mTracks; // 0x90
 };

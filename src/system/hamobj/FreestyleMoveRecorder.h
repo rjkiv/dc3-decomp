@@ -3,6 +3,7 @@
 #include "gesture/BaseSkeleton.h"
 #include "gesture/Skeleton.h"
 #include "gesture/SkeletonViz.h"
+#include "hamobj/Ham.h"
 #include "obj/Data.h"
 #include "os/Debug.h"
 #include "rndobj/Tex.h"
@@ -10,21 +11,23 @@
 #include "utl/Str.h"
 #include "utl/Symbol.h"
 
-#define MAX_FREESTYLE_MOVES 4
-
 // size 0x110
 class FreestyleMoveRecorder : public SkeletonCallback {
 public:
     struct JointAngle {
         JointAngle(SkeletonJoint joint) : mJoint(joint) {}
-        SkeletonJoint mJoint;
+        // float CalcError(const BaseSkeleton*, const BaseSkeleton*) const;
+
+        SkeletonJoint mJoint; // 0x0
     };
     struct JointPos {
         JointPos(SkeletonJoint joint, SkeletonCoordSys cs)
             : mJoint(joint), mCoordSys(cs) {}
+
         SkeletonJoint mJoint; // 0x0
         SkeletonCoordSys mCoordSys; // 0x4
     };
+
     FreestyleMoveRecorder();
     virtual ~FreestyleMoveRecorder();
     virtual void Clear() {}
@@ -32,24 +35,22 @@ public:
     virtual void PostUpdate(const struct SkeletonUpdateData *) {}
     virtual void Draw(const BaseSkeleton &, class SkeletonViz &) {}
 
+    MEM_OVERLOAD(FreestyleMoveRecorder, 0x2E);
+
     void Poll();
-    void Free();
     void StartRecording();
     void StartRecordingDancerTake();
     void StopRecording();
-    void ClearRecording();
     void StartPlayback(bool usePreviousRecording);
     void StopPlayback();
+    void ClearRecording();
     void ClearDancerTake();
-    BaseSkeleton *GetLiveSkeleton();
-    float CompareSkeletonPositions(
-        const BaseSkeleton *skel1, const BaseSkeleton *skel2, float errorWeight
-    ) const;
-    void AssignStaticInstance();
-    void DrawDebug();
+    void Free();
+    int GetMaxFrames() { return mMaxFrames; }
+    void SetSongName(Symbol s) { mSongName = s; }
+    void SetPlaybackRep(int rep) { mPlaybackRep = rep; }
     void PlaybackComplete();
-    void ClearFrameScores();
-    void ReadFreestyleMoveClip(String name, int &frameCount, FreestyleMoveFrame *frames);
+    void DrawDebug();
     float GetScore(
         const BaseSkeleton *liveSkel,
         int historySlot,
@@ -59,7 +60,6 @@ public:
     float GetScore(
         int skeletonIndex, int historySlot, float overrideTime, bool compareDancerFrames
     );
-
     void CalcFrameScore(
         FreestyleFrameScores &scores,
         const FreestyleMoveFrame *frames,
@@ -67,38 +67,40 @@ public:
         const BaseSkeleton *liveSkel,
         float ms
     ) const;
-
-    void SetUnk40(int i) { mPlaybackRep = i; }
-    void SetVal44(int i) { mSkeletonIndex = i; } // change once context found
-    void SetSongName(Symbol s) { mSongName = s; }
-    int GetUnkB8() const { return mCurrentMove; }
+    float CompareSkeletonPositions(
+        const BaseSkeleton *skel1, const BaseSkeleton *skel2, float errorWeight
+    ) const;
+    void ClearFrameScores();
     RndTex *GetOutputTex() const { return mOutputTex; }
-    int GetDancerTakeFrameCount() const { return mDancerTakeFrameCount; }
-
     int GetFrameCount() { return mFreestyleMove[mCurrentMove].mFrameCount; }
-
+    int GetDancerTakeFrameCount() const { return mDancerTakeFrameCount; }
+    //  public: int32_t GetRecordedSkeletonIndex();
     void SetFreestyleMove(int index) {
         MILO_ASSERT(index >= 0 && index < MAX_FREESTYLE_MOVES, 0x50);
         mCurrentMove = index;
     }
+    BaseSkeleton *GetLiveSkeleton();
+    void ReadFreestyleMoveClip(String name, int &frameCount, FreestyleMoveFrame *frames);
+    void AssignStaticInstance();
 
-    MEM_OVERLOAD(FreestyleMoveRecorder, 0x2E);
+    void SetSkeletonIndex(int idx) { mSkeletonIndex = idx; }
+    int GetFreestyleMove() const { return mCurrentMove; }
 
 private:
-    void UpdateRecordingAttempt(const BaseSkeleton *liveSkel, float ms);
     void RecordMoveAttempt(String name);
+    void UpdateRecordingAttempt(const BaseSkeleton *liveSkel, float ms);
     void WriteRecordedMoveAttempt();
     void WriteFreestyleMoveClip(String name, int frameCount, FreestyleMoveFrame *frames);
     void ClearFreestyleMoveClip();
     void UpdateFakeSkeleton();
-    void CompareDisplacementVectors(
-        const Vector3 &v1, int ms1, const Vector3 &v2, int ms2, float &score, float &weight
-    ) const;
     float CompareSkeletonJointDisplacement(
         const FreestyleMoveFrame *frames,
         int frameIndex,
         const BaseSkeleton *liveSkel,
         float &dispImportance
+    ) const;
+    void CompareDisplacementVectors(
+        const Vector3 &v1, int ms1, const Vector3 &v2, int ms2, float &score, float &weight
     ) const;
 
     static DataNode OnRecordAttempt(DataArray *);

@@ -159,8 +159,8 @@ void FreestyleMoveRecorder::ClearFrameScores() {
 void FreestyleMoveRecorder::WriteFreestyleMoveClip(
     String str, int framecount, FreestyleMoveFrame *frames
 ) {
-    if (str.length() > 0x26) {
-        str.resize(0x26);
+    if (str.length() > 38) {
+        str.resize(38);
     }
     str += ".bamclp";
     const char *path = MakeString("devkit:\\%s", str);
@@ -177,8 +177,8 @@ void FreestyleMoveRecorder::WriteFreestyleMoveClip(
 void FreestyleMoveRecorder::ReadFreestyleMoveClip(
     String str, int &framecount, FreestyleMoveFrame *frames
 ) {
-    if (str.length() > 0x26) {
-        str.resize(0x26);
+    if (str.length() > 38) {
+        str.resize(38);
     }
     str += ".bamclp";
     const char *path = MakeString("devkit:\\%s", str);

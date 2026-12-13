@@ -605,7 +605,7 @@ void BustAMovePanel::Poll() {
     if (skel)
         skelIdx = skel->SkeletonIndex();
     int id = skelIdx;
-    mRecorder->SetVal44(id);
+    mRecorder->SetSkeletonIndex(id);
     if (mState == kBAMState_Recording || mState == kBAMState_CountIn) {
         mRecordedSkeletonIndex = id;
     }
@@ -656,7 +656,7 @@ void BustAMovePanel::Poll() {
             f36 = MsToBeat(mRecordTime * 1000);
             mPhraseMeter[mActiveSide]->SetRatingFrac(f33 * 1.40f, 4.0f - f36);
         }
-        id = mRecorder->GetUnkB8();
+        id = mRecorder->GetFreestyleMove();
     } else {
         mPhraseMeter[0]->SetRatingFrac(0, -1);
         mPhraseMeter[1]->SetRatingFrac(0, -1);
@@ -981,7 +981,7 @@ void BustAMovePanel::OnBeat() {
                     mRepsLeft = RepsToNextPhrase();
                     mStreamJumped = false;
                 }
-                mRecorder->SetUnk40(mReps);
+                mRecorder->SetPlaybackRep(mReps);
                 switch (mState) {
                 case kBAMState_CountIn:
                     if (mReps == 1) {
@@ -1211,8 +1211,7 @@ void BustAMovePanel::OnBeat() {
                                 static Message failMessage("bustamove_fail_match");
                                 TheHamProvider->Handle(failMessage, false);
                             }
-                        } else if (mBustFailures[mRecordingPlayer]
-                                   < mAllowedBustFailures) {
+                        } else if (mBustFailures[mRecordingPlayer] < mAllowedBustFailures) {
                             mBustFailures[mRecordingPlayer]++;
                             mUsingMulligan = true;
                         }

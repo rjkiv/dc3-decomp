@@ -76,7 +76,7 @@ void RhythmDetectorGroup::Poll() {
 
 void RhythmDetectorGroup::SetSkeletonIndex(int skelIdx) {
     FOREACH (it, mDetectors) {
-        (*it)->SetSkeletonID(skelIdx);
+        (*it)->SetSkeletonIndex(skelIdx);
     }
 }
 

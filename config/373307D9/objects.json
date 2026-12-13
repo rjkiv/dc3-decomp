@@ -328,7 +328,7 @@
             "system/hamobj/DetectFrame.cpp": "Matching",
             "system/hamobj/Difficulty.cpp": "Matching",
             "system/hamobj/ErrorNode.cpp": "NonMatching",
-            "system/hamobj/FilterQueue.cpp": "NonMatching",
+            "system/hamobj/FilterQueue.cpp": "Matching",
             "system/hamobj/FilterVersion.cpp": "Matching",
             "system/hamobj/FreestyleMove.cpp": "Matching",
             "system/hamobj/FreestyleMoveRecorder.cpp": "NonMatching",

@@ -11,5 +11,5 @@ public:
     virtual void Poll() = 0;
     virtual float GetTime() const = 0;
     virtual Stream *GetSongStream() = 0;
-    virtual void SetMasterVolume(float) = 0;
+    virtual void SetMasterVolume(float volume) = 0;
 };

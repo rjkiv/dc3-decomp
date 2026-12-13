@@ -53,16 +53,22 @@ public:
     /** "Stop looking at Kinect data" */
     void StopRecording();
     bool IsRecording() const { return mRecording; }
+    // public: float Groove(int32_t) const;
     float Groove() const;
+    // public: float Freshness(int32_t) const;
     float Freshness() const;
-    Vector4 Data1(int) const;
-    Vector4 Data2(int) const;
-    void AddDebugGraph(float, float, float, float, Hmx::Color);
+    // public: float Move(int32_t) const;
+    void ClearData();
+    void SetSkeletonIndex(int idx) { mUseSkeletonIndex = idx; }
+    void AddDebugGraph(float x, float y, float width, float height, Hmx::Color color);
     void AddFullDebugGraphs();
     void RemoveDebugGraphs();
-    void ClearData();
-    const RecordData &GetRecord(float, float, bool, Symbol, TextStream *);
-    void SetSkeletonID(int skelID) { mUseSkeletonIndex = skelID; }
+    // public: float AnalyzeClip(SkeletonClip*, DataArray*, TextStream&);
+    Vector4 Data1(int joint) const;
+    Vector4 Data2(int joint) const;
+    const RecordData &GetRecord(
+        float startBeat, float endBeat, bool finalize, Symbol target, TextStream *log
+    );
 
 protected:
     RhythmDetector();
@@ -74,7 +80,7 @@ protected:
     virtual void Draw(const BaseSkeleton &, class SkeletonViz &) {}
 
     bool mHasSkeleton; // 0xc
-    char mRecording; // 0xd - used in recording funcs
+    char mRecording; // 0xd
     int mUseSkeletonIndex; // 0x10
     std::list<Frame> mFrames; // 0x14
     Frame mLastFrame; // 0x1c
@@ -86,25 +92,21 @@ protected:
     int mBeatFold; // 0x50
     float mToleranceFactor; // 0x54
     Vector3 mDir; // 0x58
-    float mThreadTotalSkelBeat; // 0x68 - used in cleardata
+    float mThreadTotalSkelBeat; // 0x68
     DebugGraph *mGraphVelX; // 0x6c
     DebugGraph *mGraphFolded; // 0x70
     DebugGraph *mGraphStdDev; // 0x74
     DebugGraph *mGraphStdDevBeat; // 0x78
     DebugGraph *mGraphRating; // 0x7c
-    int mCurrIdx; // 0x80
+    int mSmoothCount; // 0x80
     Vector3 mCamJointPos[8][kNumJoints]; // 0x84
-    float unka84[8]; // 0xa84
-    int unkaa4; // 0xaa4 - index into the above arrays
-    float unkaa8; // 0xaa8 - mLastBeatTime?
+    float mSkelBeat[8]; // 0xa84
+    int mCurrIdx; // 0xaa4
+    float mPrevSkelBeat; // 0xaa8
     Vector3 mScreenJointPos[kNumJoints]; // 0xaac
-    RecordData mRecordData; // 0xbec
+    RecordData mRecords; // 0xbec
 
 private:
-    void AddFrame(BaseSkeleton const &);
+    void AddFrame(const BaseSkeleton &skel);
     void ProcessFrames();
 };
-
-void SetupFrame(
-    RhythmDetector::Frame &, float, float, Vector3 const *, Vector3 const *, float
-);
