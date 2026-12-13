@@ -249,7 +249,7 @@ void Game::LoadNewSongAudio(Symbol s) {
             }
         }
         RELEASE(mSongInfo);
-        mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(s));
+        mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(Symbol(s)));
         mMaster->Load(mSongInfo, false, 0, false, validateMode, nullptr);
         Fader *fader = TheSynth->Find<Fader>("per_song_sfx_level.fade", false);
         if (fader) {
