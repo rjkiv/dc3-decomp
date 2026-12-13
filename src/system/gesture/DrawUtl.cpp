@@ -1,5 +1,4 @@
 #include "DrawUtl.h"
-
 #include "CameraInput.h"
 #include "SkeletonViz.h"
 #include "gesture/LiveCameraInput.h"
@@ -10,20 +9,75 @@
 #include "rndobj/Tex.h"
 #include "rndobj/Utl.h"
 
-struct ScreenSpaceValues {
-    float left;
-    float top;
-    float width;
-};
-ScreenSpaceValues gScreenSpace = { 0.5f, 0.05f, 0.4f };
+SkeletonViz *TheSkeletonViz;
 
-Hmx::Rect DrawUtlRect;
+static float gScreenLeft = 0.5f;
+static float gScreenTop = 0.05f;
+static float gScreenWidth = 0.4f;
+static Hmx::Rect gPixelSpaceRect;
 
 namespace {
+    void CopyDepth(
+        int dstPitchGutter,
+        int srcPitchGutter,
+        unsigned short *__restrict dst,
+        unsigned short *__restrict depthsrc
+    ) {
+        for (int i = 0; i < 240; i++) {
+            for (int j = 0; j < 320; j++) {
+                int u7 = *depthsrc >> 3;
+                float f1 = (float)(u7 % 1000) / 1000;
+                f1 = f1 * 0.39999998f + 0.6f;
+
+                int u4 = u7 ? (int)(f1 * 64) : 0;
+                int u5 = u7 ? (int)(f1 * 128) : 0;
+                int u6 = u7 ? (int)(f1 * 64) : 0;
+
+                int u2 = *depthsrc & 7;
+                if (u2 == 1 || u2 == 4 || u2 == 5) {
+                    u4 = 0;
+                }
+                if (u2 == 2 || u2 == 4 || u2 == 6) {
+                    u5 = 0;
+                }
+                if (u2 == 3 || u2 == 5 || u2 == 6) {
+                    u6 = 0;
+                }
+                *dst++ = ((u4 << 6 | u5) << 5) | u6;
+                depthsrc++;
+            }
+            depthsrc += srcPitchGutter;
+            dst += dstPitchGutter;
+        }
+    }
+
+    void CopyPlayerMask(
+        int pitchGutter,
+        unsigned short *__restrict dst,
+        const unsigned short *__restrict depthsrc,
+        int activePlayer
+    ) {
+        int buffer[8];
+        buffer[0] = 0;
+        buffer[1] = activePlayer == 0 ? (unsigned short)0xffff : (unsigned short)0x3000;
+        buffer[2] = (unsigned short)(activePlayer == 1 ? -1 : 0x3000);
+        buffer[3] = 0x216b;
+        buffer[4] = 0x216b;
+        buffer[5] = 0x216b;
+        buffer[6] = 0x216b;
+        buffer[7] = 0x216b;
+        for (int i = 0; i < 240; i++) {
+            for (int j = 0; j < 320; j++) {
+                *dst++ = buffer[*depthsrc++ & 7];
+            }
+            depthsrc += pitchGutter;
+        }
+    }
+
     void ScreenSpace(Hmx::Rect &rect) {
-        float left = gScreenSpace.left;
-        float top = gScreenSpace.top;
-        float width = gScreenSpace.width;
+        float left = gScreenLeft;
+        float top = gScreenTop;
+        float width = gScreenWidth;
         rect.x = left;
         rect.y = top;
         rect.w = width;
@@ -43,6 +97,16 @@ namespace {
         rect.y = height * temp.y;
         rect.w = width * temp.w;
         rect.h = height * temp.h;
+    }
+
+    unsigned short YUVtoRGB(int y, int u, int v) {
+        int r = (v * 0x166e9 >> 16) + y;
+        int g = (v * -0xb6d2 + u * -0x5819 >> 16) + y;
+        int b = (u * 0x1c5a2 >> 16) + y;
+        r = Clamp(0, 255, r);
+        g = Clamp(0, 255, g);
+        b = Clamp(0, 255, b);
+        return (((r & 0xfff8) << 5 | g & 0xffe000ff) << 3) & 0xffe0 | (b >> 3);
     }
 }
 
@@ -76,7 +140,7 @@ void DrawSnapshot(const GestureMgr &gm, int index) {
     MILO_ASSERT(index >= 0 && index < gm.GetLiveCameraInput()->NumSnapshots(), 0xfb);
     auto cam = gm.GetLiveCameraInput();
     auto snap = cam->GetSnapshot(index);
-    DrawBufferMat(snap, DrawUtlRect);
+    DrawBufferMat(snap, gPixelSpaceRect);
 }
 
 void InitDrawUtl(const GestureMgr &gm) {
@@ -87,13 +151,13 @@ void InitDrawUtl(const GestureMgr &gm) {
     TheSkeletonViz->SetShowing(false);
     Hmx::Rect temp;
     PixelSpace(temp);
-    DrawUtlRect = temp;
+    gPixelSpaceRect = temp;
 }
 
 void SetDrawSpace(float x, float y, float z) {
-    gScreenSpace.left = x;
-    gScreenSpace.top = y;
-    gScreenSpace.width = z;
+    gScreenLeft = x;
+    gScreenTop = y;
+    gScreenWidth = z;
 }
 
 bool UpdateBufferTex(
@@ -127,7 +191,7 @@ void DrawGestureMgr(GestureMgr &gm, LiveCameraInput::BufferType type, float f) {
         && type != LiveCameraInput::kBufferDepth) {
         LiveCameraInput *input = gm.GetLiveCameraInput();
         if (UpdateBufferTex(input, input->DisplayTex(type), type, &gm)) {
-            DrawBufferMat(input->DisplayMat(type), DrawUtlRect);
+            DrawBufferMat(input->DisplayMat(type), gPixelSpaceRect);
         }
     }
 
