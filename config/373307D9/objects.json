@@ -472,7 +472,7 @@
             "system/obj/MessageTimer.cpp": "Matching",
             "system/obj/Msg.cpp": "Matching",
             "system/obj/Object.cpp": "Matching",
-            "system/obj/PropSync.cpp": "NonMatching",
+            "system/obj/PropSync.cpp": "Matching",
             "system/obj/Task.cpp": "NonMatching",
             "system/obj/TextFile.cpp": "Matching",
             "system/obj/TypeProps.cpp": "Matching",
