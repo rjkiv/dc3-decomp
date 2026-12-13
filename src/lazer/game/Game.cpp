@@ -249,7 +249,7 @@ void Game::LoadNewSongAudio(Symbol s) {
             }
         }
         RELEASE(mSongInfo);
-        mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(s));
+        mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(Symbol(s)));
         mMaster->Load(mSongInfo, false, 0, false, validateMode, nullptr);
         Fader *fader = TheSynth->Find<Fader>("per_song_sfx_level.fade", false);
         if (fader) {
@@ -485,8 +485,9 @@ void Game::LoadSong() {
     }
     const HamSongMetadata *data =
         TheHamSongMgr.Data(TheHamSongMgr.GetSongIDFromShortName(song));
+    bool onDisc = data->IsOnDisc();
     HamSongDataValidate v = (HamSongDataValidate)0;
-    if (data->IsOnDisc()) {
+    if (onDisc) {
         v = (HamSongDataValidate)2;
     }
     Fader *fader = TheSynth->Find<Fader>("per_song_sfx_level.fade", false);
@@ -498,7 +499,7 @@ void Game::LoadSong() {
         TheMoveMgr->SetPreferredSong(song);
     }
     RELEASE(mSongInfo);
-    mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(song));
+    mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(Symbol(song)));
     mMaster->Load(mSongInfo, false, 0, false, v, 0);
 }
 
@@ -597,7 +598,7 @@ void Game::LoadNewSong(Symbol s1, Symbol s2) {
     mUsingMoveGraph = TheGameMode->Property("use_movegraph")->Int();
     if (s1 != s2) {
         RELEASE(mSongInfo);
-        mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(s2));
+        mSongInfo = new SongInfoCopy(TheHamSongMgr.SongMgr::SongAudioData(Symbol(s2)));
         mMaster->LoadOnlySongData(mSongInfo, true, kHamSongData_NoValidation);
         MultiTempoTempoMap *other =
             static_cast<MultiTempoTempoMap *>(HamSongData::sInstance->GetTempoMap());
@@ -901,21 +902,22 @@ DataNode OnCycleAutoplay(DataArray *a) {
         autoplay = sAutoplayStates.back();
     } else {
         int idx = 0;
-        int size = sAutoplayStates.size();
-        for (; idx < size; idx++) {
+        for (; idx < sAutoplayStates.size(); idx++) {
             if (sAutoplayStates[idx] == autoplay) {
                 break;
             }
         }
-        if (idx == 0) {
-            autoplay = sAutoplayStates[0];
+        int size = sAutoplayStates.size();
+        int mod;
+        if (size == 0) {
+            mod = 0;
         } else {
-            int mod = (idx + 1) % size;
+            mod = (idx + 1) % size;
             if (mod < 0) {
                 mod += size;
             }
-            autoplay = sAutoplayStates[mod];
         }
+        autoplay = sAutoplayStates[mod];
     }
     player_data->SetAutoplay(autoplay);
     return autoplay;

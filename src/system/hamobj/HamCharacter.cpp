@@ -597,7 +597,10 @@ int HamCharacter::SongAnimation() {
     if (d) {
         c = d->FirstClip();
         if (c) {
-            MILO_ASSERT(c->Type() == "main", 0x3AB);
+            if (!(c->Type() == "main")) {
+                TheDebugFailer
+                    << MakeString(kAssertStr, __FILE__, 0x3AB, "c->Type() == \"main\"");
+            }
         }
     }
     if (InClipTest()) {
