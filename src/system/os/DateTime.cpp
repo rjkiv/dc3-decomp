@@ -240,10 +240,8 @@ DateFormat DateTime::GetDateFormatting() {
         return kMDY;
     else if (locale == swe)
         return kYMD;
-    else if (
-        locale == chn || locale == hkg || locale == jpn || locale == kor || locale == sin
-        || locale == tpe
-    )
+    else if (locale == chn || locale == hkg || locale == jpn || locale == kor
+             || locale == sin || locale == tpe)
         return kISO;
     else
         return kDMY;
@@ -284,3 +282,14 @@ void DateTime::ToString(String &str) const {
 }
 
 void DateTimeInit() {}
+
+unsigned int DateTime::ToSeconds() {
+    int month = (mMonth + 10) % 12;
+    int year = mYear - month / 10;
+    int day = (month * 306 + 5) / 10 + mDay;
+    day += year / 400;
+    day += year * 365;
+    day -= year / 100;
+    day += year / 4;
+    return ((day * 24 + mHour - 24) * 60 + mMin) * 60 + mSec;
+}
