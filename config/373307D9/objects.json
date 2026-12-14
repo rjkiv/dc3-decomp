@@ -509,7 +509,7 @@
             "system/os/ContentMgr.cpp": "Matching",
             "system/os/ContentMgr_Xbox.cpp": "Matching",
             "system/os/CritSec.cpp": "Matching",
-            "system/os/DateTime.cpp": "NonMatching",
+            "system/os/DateTime.cpp": "Matching",
             "system/os/Debug.cpp": "Matching",
             "system/os/File.cpp": "Matching",
             "system/os/FileCache.cpp": "Matching",
