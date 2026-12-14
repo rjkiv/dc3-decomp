@@ -88,7 +88,7 @@ void CharBones::RecomputeSizes() {
         int sz = (this->*dumbTypeSize)(i);
         mOffsets[i + 1] = base + sz * diff;
     }
-    mTotalSize = ALIGNUP(mOffsets[TYPE_END], 0x10);
+    mTotalSize = ROUNDUP(mOffsets[TYPE_END], 0x10);
 }
 
 void CharBones::SetCompression(CompressionType ty) {
