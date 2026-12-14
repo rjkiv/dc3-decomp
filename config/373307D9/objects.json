@@ -209,7 +209,7 @@
             "system/char/CharIKFingers.cpp": "NonMatching",
             "system/char/CharIKFoot.cpp": "NonMatching",
             "system/char/CharIKHand.cpp": "NonMatching",
-            "system/char/CharIKHead.cpp": "NonMatching",
+            "system/char/CharIKHead.cpp": "Matching",
             "system/char/CharIKMidi.cpp": "Matching",
             "system/char/CharIKRod.cpp": "Matching",
             "system/char/CharIKScale.cpp": "Matching",
