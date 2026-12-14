@@ -334,3 +334,46 @@ void DateTime::FromUtcToLocal() {
     mSec = daySecs;
     FromDayNumber(days);
 }
+
+void DateTime::ParseDate(const char *str) {
+    char year_str[5];
+    char month_str[3];
+    char day_str[3];
+    char hr_str[3];
+    char min_str[3];
+    char sec_str[3];
+    mSec = 0;
+    mMin = 0;
+    mHour = 0;
+    int len = strlen(str);
+    strncpy(year_str, str, 4);
+    year_str[4] = 0;
+    mYear = atoi(year_str) - 108;
+    strncpy(month_str, str + 5, 2);
+    month_str[2] = 0;
+    mMonth = atoi(month_str) - 1;
+    if (mMonth > 11) {
+        MILO_NOTIFY("month %i out of range in %s", mMonth, str);
+        mMonth = 0;
+    }
+    strncpy(day_str, str + 8, 2);
+    day_str[2] = 0;
+    mDay = atoi(day_str);
+    if (mDay < 1 || mDay > 31) {
+        MILO_NOTIFY("day %i out of range in %s", mDay, str);
+        mDay = 1;
+    }
+    if (len == 10) {
+        MILO_NOTIFY("Old format YYYY-MM-DD.\n");
+    } else {
+        strncpy(hr_str, str + 11, 2);
+        hr_str[2] = 0;
+        mHour = atoi(hr_str);
+        strncpy(min_str, str + 14, 2);
+        min_str[2] = 0;
+        mMin = atoi(min_str);
+        strncpy(sec_str, str + 17, 2);
+        sec_str[2] = 0;
+        mSec = atoi(sec_str);
+    }
+}
