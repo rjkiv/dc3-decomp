@@ -293,3 +293,14 @@ unsigned int DateTime::ToSeconds() {
     day += year / 4;
     return ((day * 24 + mHour - 24) * 60 + mMin) * 60 + mSec;
 }
+
+int DateTime::ToDayNumber() {
+    int month = (mMonth + 10) % 12;
+    int year = mYear - month / 10;
+    int day = (month * 306 + 5) / 10 + mDay;
+    day += year / 400;
+    day += year * 365;
+    day -= year / 100;
+    day += year / 4;
+    return day - 1;
+}
