@@ -81,11 +81,14 @@ int CharBones::TypeSize(int type) const {
 
 void CharBones::RecomputeSizes() {
     mOffsets[TYPE_POS] = 0;
+    int (CharBones::*dumbTypeSize)(int) const = &CharBones::TypeSize;
     for (int i = 0; i < NUM_TYPES; i++) {
-        mOffsets[i + 1] = mOffsets[i] + (mCounts[i + 1] - mCounts[i]) * TypeSize(i);
+        int diff = mCounts[i + 1] - mCounts[i];
+        int base = mOffsets[i];
+        int sz = (this->*dumbTypeSize)(i);
+        mOffsets[i + 1] = base + sz * diff;
     }
-    mTotalSize = mOffsets[TYPE_END] + 0xFU & 0xFFFFFFF0; // round up to the nearest 0x10,
-                                                         // alignment moment
+    mTotalSize = ALIGNUP(mOffsets[TYPE_END], 0x10);
 }
 
 void CharBones::SetCompression(CompressionType ty) {
