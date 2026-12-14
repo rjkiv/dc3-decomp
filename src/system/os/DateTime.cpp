@@ -304,3 +304,17 @@ int DateTime::ToDayNumber() {
     day += year / 4;
     return day - 1;
 }
+
+void DateTime::FromDayNumber(int day) {
+    int y = (day * 10000 + 14780) / 3652425;
+    int i1 = day - (365 * y + y / 4 - y / 100 + y / 400);
+    if (i1 < 0) {
+        --y;
+        i1 = day - (365 * y + y / 4 - y / 100 + y / 400);
+    }
+    int i2 = (i1 * 100 + 52) / 3060;
+    int i3 = i2 + 2;
+    mMonth = i3 % 12;
+    mYear = y + i3 / 12;
+    mDay = i1 - (i2 * 306 + 5) / 10 + 1;
+}
