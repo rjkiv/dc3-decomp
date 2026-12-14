@@ -318,3 +318,19 @@ void DateTime::FromDayNumber(int day) {
     mYear = y + i3 / 12;
     mDay = i1 - (i2 * 306 + 5) / 10 + 1;
 }
+
+void DateTime::FromUtcToLocal() {
+    long bias;
+    GetTimeZoneBias(bias);
+    int off = bias * 60;
+    int &offRef = off;
+    unsigned int secs = ToSeconds() - offRef;
+    int days = secs / SECS_PER_DAY;
+    unsigned int daySecs = secs - days * SECS_PER_DAY;
+    mHour = daySecs / SECS_PER_HOUR;
+    daySecs -= mHour * SECS_PER_HOUR;
+    mMin = daySecs / SECS_PER_MIN;
+    daySecs -= mMin * SECS_PER_MIN;
+    mSec = daySecs;
+    FromDayNumber(days);
+}
