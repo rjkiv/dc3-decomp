@@ -334,8 +334,8 @@ void CharBonesSamples::Print() {
 void CharBonesSamples::Relativize(CharClip *clip) {
     if (!mBones.empty()) {
         for (int i = mNumSamples - 1; i >= 0; i--) {
-            Bone *myBoneItr = &mBones[0];
             SetSamplePointers(i);
+            Bone *myBoneItr = &mBones[0];
             if (mCompression >= kCompressVects) {
                 for (ShortVector3 *it = GetShortPos(); it < (ShortVector3 *)ScaleEnd();
                      ++it) {
