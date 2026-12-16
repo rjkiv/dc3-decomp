@@ -240,10 +240,8 @@ DateFormat DateTime::GetDateFormatting() {
         return kMDY;
     else if (locale == swe)
         return kYMD;
-    else if (
-        locale == chn || locale == hkg || locale == jpn || locale == kor || locale == sin
-        || locale == tpe
-    )
+    else if (locale == chn || locale == hkg || locale == jpn || locale == kor
+             || locale == sin || locale == tpe)
         return kISO;
     else
         return kDMY;
@@ -284,3 +282,98 @@ void DateTime::ToString(String &str) const {
 }
 
 void DateTimeInit() {}
+
+unsigned int DateTime::ToSeconds() {
+    int month = (mMonth + 10) % 12;
+    int year = mYear - month / 10;
+    int day = (month * 306 + 5) / 10 + mDay;
+    day += year / 400;
+    day += year * 365;
+    day -= year / 100;
+    day += year / 4;
+    return ((day * 24 + mHour - 24) * 60 + mMin) * 60 + mSec;
+}
+
+int DateTime::ToDayNumber() {
+    int month = (mMonth + 10) % 12;
+    int year = mYear - month / 10;
+    int day = (month * 306 + 5) / 10 + mDay;
+    day += year / 400;
+    day += year * 365;
+    day -= year / 100;
+    day += year / 4;
+    return day - 1;
+}
+
+void DateTime::FromDayNumber(int day) {
+    int y = (day * 10000 + 14780) / 3652425;
+    int i1 = day - (365 * y + y / 4 - y / 100 + y / 400);
+    if (i1 < 0) {
+        --y;
+        i1 = day - (365 * y + y / 4 - y / 100 + y / 400);
+    }
+    int i2 = (i1 * 100 + 52) / 3060;
+    int i3 = i2 + 2;
+    mMonth = i3 % 12;
+    mYear = y + i3 / 12;
+    mDay = i1 - (i2 * 306 + 5) / 10 + 1;
+}
+
+void DateTime::FromUtcToLocal() {
+    long bias;
+    GetTimeZoneBias(bias);
+    int off = bias * 60;
+    int &offRef = off;
+    unsigned int secs = ToSeconds() - offRef;
+    int days = secs / SECS_PER_DAY;
+    unsigned int daySecs = secs - days * SECS_PER_DAY;
+    mHour = daySecs / SECS_PER_HOUR;
+    daySecs -= mHour * SECS_PER_HOUR;
+    mMin = daySecs / SECS_PER_MIN;
+    daySecs -= mMin * SECS_PER_MIN;
+    mSec = daySecs;
+    FromDayNumber(days);
+}
+
+void DateTime::ParseDate(const char *str) {
+    char year_str[5];
+    char month_str[3];
+    char day_str[3];
+    char hr_str[3];
+    char min_str[3];
+    char sec_str[3];
+    mSec = 0;
+    mMin = 0;
+    mHour = 0;
+    int len = strlen(str);
+    strncpy(year_str, str, 4);
+    year_str[4] = 0;
+    mYear = atoi(year_str) - 108;
+    strncpy(month_str, str + 5, 2);
+    month_str[2] = 0;
+    mMonth = atoi(month_str) - 1;
+    if (mMonth > 11) {
+        MILO_NOTIFY("month %i out of range in %s", mMonth, str);
+        mMonth = 0;
+    }
+    strncpy(day_str, str + 8, 2);
+    day_str[2] = 0;
+    mDay = atoi(day_str);
+    if (mDay < 1 || mDay > 31) {
+        MILO_NOTIFY("day %i out of range in %s", mDay, str);
+        mDay = 1;
+    }
+    if (len == 10) {
+        MILO_NOTIFY("Old format YYYY-MM-DD.\n");
+    } else {
+        strncpy(hr_str, str + 11, 2);
+        hr_str[2] = 0;
+        mHour = atoi(hr_str);
+        strncpy(min_str, str + 14, 2);
+        min_str[2] = 0;
+        mMin = atoi(min_str);
+        strncpy(sec_str, str + 17, 2);
+        sec_str[2] = 0;
+        mSec = atoi(sec_str);
+    }
+}

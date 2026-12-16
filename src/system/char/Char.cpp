@@ -223,13 +223,16 @@ void CharDebug::DisplayObject(Hmx::Object *obj) {
             static RndMesh *mesh = nullptr;
             static RndMat *mat = nullptr;
             if (!mesh) {
-                mesh = Hmx::Object::New<RndMesh>();
-                mat = Hmx::Object::New<RndMat>();
-                mat->SetUseEnv(false);
-                mesh->Verts().resize(4);
-                mesh->Faces().resize(2);
+                RndMesh *&meshRef = mesh;
+                RndMat *&matRef = mat;
+                meshRef = Hmx::Object::New<RndMesh>();
+                matRef = Hmx::Object::New<RndMat>();
+                matRef->SetUseEnv(false);
+                meshRef->Verts().resize(4);
+                meshRef->Faces().resize(2);
+
                 for (int i = 0; i < 4; i++) {
-                    Vector2 uv(i < 2 ? 1.0f : 0.0f, i == 1 || i == 2 ? 0.0f : 1.0f);
+                    Vector2 uv(i < 2 ? 1.0f : 0.0f, i == 1 || i == 2 ? 1.0f : 0.0f);
 
                     auto &vert = mesh->Verts()[i];
                     vert.pos.y = 0;

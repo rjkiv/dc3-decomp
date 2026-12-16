@@ -49,22 +49,22 @@ void SkeletonExtentTracker::Poll() {
 }
 
 Hmx::Rect SkeletonExtentTracker::GetViewBox() const {
-    Hmx::Rect ret;
     if (mMinCorner.x != FLT_MIN && mMinCorner.x != FLT_MAX && mMinCorner.y != FLT_MIN
         && mMinCorner.y != FLT_MAX) {
         float val = Min(mMaxCorner.y - mMinCorner.y, 1.0f);
-        ret.Set(((mMaxCorner.x + mMinCorner.x) / 2) - (val / 2), mMinCorner.y, val, val);
+        return Hmx::Rect(
+            ((mMaxCorner.x + mMinCorner.x) / 2) - (val / 2), mMinCorner.y, val, val
+        );
     } else {
-        ret.Set(0, 0, 1, 1);
+        return Hmx::Rect(0, 0, 1, 1);
     }
-    return ret;
 }
 
-void SkeletonExtentTracker::ApplyToMeshVerts(RndMesh *mesh, bool b2) const {
-    Hmx::Rect box = GetViewBox();
+void SkeletonExtentTracker::ApplyToMeshVerts(RndMesh *mesh, bool reflect) const {
+    Hmx::Rect viewBox = GetViewBox();
     MILO_ASSERT(mesh->Verts().size() == 16, 0x43);
     int vertIdx = 0;
-    int which = b2 ? -1 : 1;
+    int which = reflect ? -1 : 1;
     for (int i = 0; i < 4; i++) {
         float fvar1;
         switch (i) {
@@ -101,8 +101,8 @@ void SkeletonExtentTracker::ApplyToMeshVerts(RndMesh *mesh, bool b2) const {
             default:
                 break;
             }
-            mesh->Verts()[vertIdx].tex.x = box.w * fvar2 + box.x;
-            mesh->Verts()[vertIdx].tex.y = (box.h * fvar1 + box.y) * which;
+            mesh->Verts()[vertIdx].tex.x = viewBox.x + viewBox.w * fvar2;
+            mesh->Verts()[vertIdx].tex.y = (viewBox.y + viewBox.h * fvar1) * which;
         }
     }
 }

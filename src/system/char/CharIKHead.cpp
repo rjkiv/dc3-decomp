@@ -157,7 +157,12 @@ void CharIKHead::Poll() {
                 if (i > 0) {
                     Vector3 v128;
                     Hmx::Quat q138;
-                    Multiply(mPoints[i - 1].trans->LocalXfm().v, tf88.m, v128);
+                    const Vector3 &lv = mPoints[i - 1].trans->LocalXfm().v;
+                    v128.Set(
+                        tf88.m.x.x * lv.x + tf88.m.z.x * lv.z + tf88.m.y.x * lv.y,
+                        tf88.m.x.y * lv.x + tf88.m.z.y * lv.z + tf88.m.y.y * lv.y,
+                        tf88.m.x.z * lv.x + tf88.m.z.z * lv.z + tf88.m.y.z * lv.y
+                    );
                     Vector3 v148;
                     Subtract(mPoints[i - 1].pos, mPoints[i].pos, v148);
                     MakeRotQuat(v128, v148, q138);
