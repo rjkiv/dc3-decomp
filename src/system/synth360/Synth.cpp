@@ -470,9 +470,9 @@ void Synth360::SetupHeadsetSubmixes() {
     WAVEFORMATEX wavFormat;
     wavFormat.wFormatTag = 1;
     wavFormat.nChannels = 1;
+    wavFormat.nSamplesPerSec = 48000;
     wavFormat.wBitsPerSample = 16;
     wavFormat.nBlockAlign = 2;
-    wavFormat.nSamplesPerSec = 48000;
     wavFormat.nAvgBytesPerSec = 96000;
     wavFormat.cbSize = 0;
 
