@@ -80,6 +80,63 @@ void ChatReceiver::ActivateProcessing(bool b1) {
     }
 }
 
+void ChatReceiver::ProcessChatData(void *vdata, unsigned int size, int *voiceDetected) {
+    float scaled = gLowCut * (PI / 8000.0f);
+    float sine1 = Sine(scaled + PI / 2);
+    float neg2sine = sine1 * -2.0f;
+    float pos2sine = -neg2sine;
+    float sine2 = Sine(scaled + PI / 2);
+    float t1 = sine2 * 8.0f - 7.0f;
+    float t2 = t1 * 4.0f;
+    float t3 = neg2sine * neg2sine - t2;
+    float feedback = (pos2sine - sqrtf(t3)) * 0.5f;
+    float prev = mDelay;
+    float fb = mFB;
+    float gain = (feedback + 1.0f) * 0.5f;
+    short *p = (short *)vdata;
+    for (int i = 0; i < size / 2; i++) {
+        short sample = p[i];
+        fb *= feedback;
+        float v = (sample - prev) * gain * 2.0f + fb;
+        v = Clamp(-kMax16, kMax16, v);
+        short out = v;
+        fb = out;
+        p[i] = out;
+        prev = sample;
+    }
+    mFB = fb;
+    mDelay = prev;
+    *voiceDetected = 1;
+    short max = 0;
+    short min = 0;
+    float localGain = DbToRatio(gLocalGain);
+    short *q = (short *)vdata;
+    for (int i = 0; i < size / 2; i++) {
+        short sample = q[i];
+        if (sample >= max) {
+            max = sample;
+        }
+        if (sample < min) {
+            min = sample;
+        }
+        q[i] = sample * localGain;
+    }
+    if (max * (1.0f / kMax16) > DbToRatio(gNoiseThreshold)
+        || min * (1.0f / kMax16) < -DbToRatio(gNoiseThreshold)) {
+        mHoldFrames = gHoldFrames;
+    } else {
+        if (mHoldFrames > 0) {
+            mHoldFrames--;
+        } else {
+            *voiceDetected = 0;
+            return;
+        }
+    }
+    if (*voiceDetected) {
+        mFramesTalking = 5;
+    }
+}
+
 #pragma endregion
 #pragma region MicXbox
 
