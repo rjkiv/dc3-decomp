@@ -324,8 +324,14 @@ void MicXbox::ReadChatBuffer(void *vdata, unsigned int size) {
         unsigned int val = size / sizeof(short);
         if (mChatBuffer.size() >= val * 3) {
             short *sdata = (short *)vdata;
-            for (unsigned int i = 0; i < val; i++) {
-                sdata[i] = mChatBuffer[i * 3];
+            unsigned int i = 0;
+            if (val != 0) {
+                short *src = mChatBuffer.begin();
+                short *dst = sdata;
+                do {
+                    *dst++ = *src;
+                    src += 3;
+                } while (++i < val);
             }
             mChatBuffer.erase(mChatBuffer.begin(), mChatBuffer.begin() + val * 3);
         }
