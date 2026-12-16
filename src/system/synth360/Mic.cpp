@@ -45,8 +45,8 @@ static float gRemoteGain = 3.0f;
 static const float kMax16 = 32767;
 static const float kLagIdealWireless = 2700.0f;
 static const XUID TheEnigmaticDoctorChoadstein = 0xDEADBEEFFACEF0;
-static const float kLagIdealWired = 1800.0f;
 static const float kLagDelta = 300;
+static const float kLagIdealWired = 1800.0f;
 static const float kNetTimerSpoolMs = 100;
 
 #pragma region ChatReceiver
@@ -334,7 +334,44 @@ void MicXbox::ReadChatBuffer(void *vdata, unsigned int size) {
 
 void MicXbox::Poll() {
     if (mVoice && mVoice->IsPlaying()) {
-        // stuff and things
+        int i1 = (int)(mPlaybackWritePtr - mPlaybackBuffer);
+        i1 -= mVoice->GetAddr();
+        mLastLag = ModRange(mLastLag - 6144.0f, mLastLag + 6144.0f, (float)i1);
+        mAvgLag = mAvgLag * 0.9f + mLastLag * 0.1f;
+        if (mLastLag > 12288.0f && mAvgLag > 12288.0f) {
+            mLastLag -= 12288.0f;
+            mAvgLag -= 12288.0f;
+        }
+        if (mLastLag < -12288.0f && mAvgLag < -12288.0f) {
+            mLastLag += 12288.0f;
+            mAvgLag += 12288.0f;
+        }
+        float avg = ModRange(
+            (mIsWireless ? kLagIdealWireless : kLagIdealWired) - 600.0f,
+            (mIsWireless ? kLagIdealWireless : kLagIdealWired) - 600.0f + 12288.0f,
+            mAvgLag
+        );
+        float volume = mMute ? 0.0f : mVolume;
+        if (avg > (mIsWireless ? kLagIdealWireless : kLagIdealWired) + 600.0f) {
+            mVoiceSpeed = mVoiceSpeed > 1.0f ? 1.08f : 0.92f;
+            volume = 0.0f;
+        } else if (avg > (mIsWireless ? kLagIdealWireless : kLagIdealWired) + 150.0f) {
+            mVoiceSpeed = 1.0002f;
+        } else if (avg < (mIsWireless ? kLagIdealWireless : kLagIdealWired) - 150.0f) {
+            mVoiceSpeed = 0.9998f;
+        } else if (avg > (mIsWireless ? kLagIdealWireless : kLagIdealWired) + kLagDelta) {
+            mVoiceSpeed = 1.0006f;
+        } else if (avg < (mIsWireless ? kLagIdealWireless : kLagIdealWired) - kLagDelta) {
+            mVoiceSpeed = 0.9994f;
+        } else if ((mVoiceSpeed > 1.0f
+                    && avg < (mIsWireless ? kLagIdealWireless : kLagIdealWired) * 0.5f)
+                   || (mVoiceSpeed < 1.0f
+                       && avg
+                           > (mIsWireless ? kLagIdealWireless : kLagIdealWired) * 0.5f)) {
+            mVoiceSpeed = 1.0f;
+        }
+        mVoice->SetVolume(volume);
+        mVoice->SetSpeed(mVoiceSpeed);
     }
     if (mChangeNotify) {
         if (GetType() != mLastType) {
