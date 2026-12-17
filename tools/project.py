@@ -700,13 +700,11 @@ def generate_build_ninja(
     # n.newline()
 
     # MSVC
-    msvc = compiler_path / "cl.exe"
-    msvc_cmd = f"{wrapper_cmd}{msvc} $cflags /showIncludes /Fo$out $in"
+    repo_root = Path(__file__).resolve().parent.parent
+    msvc = repo_root / compiler_path / "cl.exe"
+    msvc_cmd = f"cd $in_dir && {f'{repo_root / wrapper} ' if wrapper else ''}{msvc} $cflags /showIncludes /Fo$out_abs $src_file"
     if transform_dep is not None:
-        msvc_cmd = (
-            "bash -lc 'set -o pipefail; "
-            f"{msvc_cmd} | $python {transform_dep}'"
-        )
+        msvc_cmd = f"bash -lc 'set -o pipefail; {msvc_cmd} | $python {repo_root / transform_dep}'"
 
     n.comment("MSVC build")
     n.variable("msvc_deps_prefix", "Note: including file:")
@@ -934,7 +932,9 @@ def generate_build_ninja(
                     extra_cflags.insert(0, "/TC")
 
             all_cflags = cflags + extra_cflags
-            cflags_str = make_flags_str(all_cflags)
+            cflags_str = make_flags_str(
+                [f"/I {repo_root / f[3:].strip()}" if f.startswith("/I ") else f for f in all_cflags]
+            )
             used_compiler_versions.add(obj.options["mw_version"])
 
             # Add MSVC build rule
@@ -946,6 +946,9 @@ def generate_build_ninja(
                 "cflags": cflags_str,
                 "basedir": os.path.dirname(obj.src_obj_path),
                 "basefile": obj.src_obj_path.with_suffix(""),
+                "in_dir": os.path.dirname(src_path),
+                "src_file": os.path.basename(src_path),
+                "out_abs": str(repo_root / obj.src_obj_path),
             }
 
             if obj.options["shift_jis"] and obj.options["extab_padding"] is not None:
