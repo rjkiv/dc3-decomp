@@ -46,10 +46,11 @@ void FastInvert(const Hmx::Matrix3 &min, Hmx::Matrix3 &mout) {
 }
 
 void Invert(const Hmx::Matrix3 &min, Hmx::Matrix3 &mout) {
+    float m11 = ((min.y.y * min.z.z) - (min.z.y * min.y.z)) * min.x.x;
+    float m12 = ((min.y.x * min.z.z) - (min.z.x * min.y.z)) * min.x.y;
+    float m13 = ((min.y.x * min.z.y) - (min.z.x * min.y.y)) * min.x.z;
+    float f1 = m11 - m12 + m13;
     float mult = 0;
-    float f1 = (min.y.x - min.z.y - min.z.x * min.y.y) + min.x.z
-        + ((min.y.y * min.z.z - min.y.z * min.z.y) * min.x.x
-           - (min.y.x * min.z.z - min.z.x * min.y.z) * min.x.y);
     if (f1 != 0) {
         mult = 1.0f / f1;
     }
@@ -61,15 +62,19 @@ void Invert(const Hmx::Matrix3 &min, Hmx::Matrix3 &mout) {
         (min.z.z * min.x.x - min.x.z * min.z.x) * mult,
         -((min.y.z * min.x.x - min.x.z * min.y.x) * mult),
         (min.z.y * min.y.x - min.z.x * min.y.y) * mult,
-        -((min.z.y * min.y.x - min.z.x * min.x.y) * mult),
+        -((min.z.y * min.x.x - min.z.x * min.x.y) * mult),
         (min.y.y * min.x.x - min.x.y * min.y.x) * mult
     );
 }
 
 void Multiply(const Transform &l, const Transform &r, Transform &o) {
     if (&r != &o) {
-        Multiply(l.v, r.m, o.v);
-        Add(r.v, o.v, o.v);
+        o.v.Set(
+            r.m.x.x * l.v.x + r.m.y.x * l.v.y + r.m.z.x * l.v.z,
+            r.m.x.y * l.v.x + r.m.y.y * l.v.y + r.m.z.y * l.v.z,
+            r.m.x.z * l.v.x + r.m.y.z * l.v.y + r.m.z.z * l.v.z
+        );
+        o.v.Set(r.v.x + o.v.x, r.v.y + o.v.y, r.v.z + o.v.z);
     } else { // r is o! dangerous
         Vector3 v;
         // here be bullshit
