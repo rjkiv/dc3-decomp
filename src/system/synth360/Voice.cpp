@@ -1,4 +1,6 @@
 #include "synth360/Voice.h"
+
+#include "math/Decibels.h"
 #include "math/Utl.h"
 #include "os/CritSec.h"
 #include "os/Debug.h"
@@ -646,5 +648,150 @@ void Voice::UpdateSends() {
         }
         MILO_ASSERT(SUCCEEDED(hr), 0x462);
         UpdateMix();
+    }
+}
+
+void Voice::UpdateMix() {
+    if (!GetVoice())
+        return;
+    XAUDIO2_VOICE_DETAILS details;
+
+    if (mChannels > 1) {
+        MILO_ASSERT(mChannels == 2, 0x349);
+        GetVoice()->SetVolume(1.0f, 0);
+        int numChannels = 6;
+        if (mSend ? mSend->InputVoice() : TheXboxSynth->GetMasteringVoice()) {
+            (mSend ? mSend->InputVoice() : TheXboxSynth->GetMasteringVoice())
+                ->GetVoiceDetails(&details);
+            numChannels = details.InputSampleRate;
+        }
+        float matrix[12];
+        for (int i = 0; i < 12; i++)
+            matrix[i] = 0.0f;
+        float angle = (mPan + 1.0f) * 0.5f * (PI * 0.5f);
+        if (numChannels == 6) {
+            matrix[0] = mVolume * (float)cos(angle);
+            matrix[3] = mVolume * (float)sin(angle);
+        } else if (numChannels == 2) {
+            matrix[0] = mVolume * (float)cos(angle);
+            matrix[3] = mVolume * (float)sin(angle);
+        } else {
+            for (int i = 0; i < 12; i++)
+                matrix[i] = 1.0f;
+        }
+        IXAudio2SourceVoice *pOutVoice = GetVoice();
+        HRESULT hr = pOutVoice->SetOutputMatrix(
+            mSend ? mSend->InputVoice() : TheXboxSynth->GetMasteringVoice(),
+            mChannels,
+            numChannels,
+            matrix,
+            0
+        );
+        MILO_ASSERT(SUCCEEDED(hr), 0x37a);
+        return;
+    }
+
+    int numChannels = 6;
+    if (mSend ? mSend->InputVoice() : TheXboxSynth->GetMasteringVoice()) {
+        (mSend ? mSend->InputVoice() : TheXboxSynth->GetMasteringVoice())
+            ->GetVoiceDetails(&details);
+        numChannels = details.InputSampleRate;
+    }
+    float levels[6];
+    for (int i = 0; i < 6; i++)
+        levels[i] = 0.0f;
+    int idx1 = 0;
+    int idx2 = 0;
+    float lo = 0.0f;
+    float hi = 0.0f;
+    if (numChannels == 6 || numChannels == 2) {
+        if (mPan < -3.0f) {
+            lo = -3.0f;
+            hi = -5.0f;
+            idx1 = 4;
+            idx2 = 5;
+        } else if (mPan < -1.0f) {
+            lo = -1.0f;
+            hi = -3.0f;
+            idx1 = 0;
+            idx2 = 4;
+        } else if (mPan < 0.0f) {
+            lo = -1.0f;
+            hi = 0.0f;
+            idx1 = 0;
+            idx2 = 2;
+        } else if (mPan < 1.0f) {
+            lo = 0.0f;
+            hi = 1.0f;
+            idx1 = 2;
+            idx2 = 1;
+        } else if (mPan < 3.0f) {
+            lo = 1.0f;
+            hi = 3.0f;
+            idx1 = 1;
+            idx2 = 5;
+        } else {
+            lo = 3.0f;
+            hi = 5.0f;
+            idx1 = 5;
+            idx2 = 4;
+        }
+        float angle = (mPan - lo) / (hi - lo) * (PI * 0.5f);
+        if (numChannels == 6) {
+            levels[idx1] = mVolume * (float)cos(angle);
+            levels[idx2] = mVolume * (float)sin(angle);
+        } else {
+            MILO_ASSERT(-1.0 <= mPan && mPan <= 1.0, 0x3c2);
+            levels[0] = mVolume * (float)cos((mPan + 1.0f) * 0.5f * (PI * 0.5f));
+            levels[1] = mVolume * (float)sin((mPan + 1.0f) * 0.5f * (PI * 0.5f));
+        }
+    } else if (numChannels == 1) {
+        levels[0] = mVolume;
+        int *pch = (int *)&numChannels;
+        idx1 = idx2 = *pch;
+        lo = hi = *(float *)pch;
+    } else {
+        MILO_NOTIFY("Output voice has unexpected number of channels %d", numChannels);
+        int *pch = (int *)&numChannels;
+        idx1 = idx2 = *pch;
+        lo = hi = *(float *)pch;
+    }
+
+    if (!(mSend ? mSend->InputVoice() : TheXboxSynth->GetMasteringVoice())) {
+        if (mHasOutputVoices) {
+            IXAudio2SourceVoice *pOutVoice = GetVoice();
+            HRESULT hr = pOutVoice->SetOutputMatrix(nullptr, 1, 6, levels, 0);
+            MILO_ASSERT(SUCCEEDED(hr), 0x3d9);
+        }
+    } else {
+        IXAudio2SourceVoice *pOutVoice = GetVoice();
+        HRESULT hr = pOutVoice->SetOutputMatrix(
+            mSend ? mSend->InputVoice() : TheXboxSynth->GetMasteringVoice(),
+            1,
+            numChannels,
+            levels,
+            0
+        );
+        MILO_ASSERT(SUCCEEDED(hr), 0x3d9);
+    }
+
+    if (mReverbEnable && mReverbVoiceConnected) {
+        float gain = DbToRatio(mReverbMixDb);
+        float revLevels[6];
+        for (int i = 0; i < 6; i++)
+            revLevels[i] = 0.0f;
+        float angle = (mPan - lo) / (hi - lo) * (PI * 0.5f);
+        if (numChannels == 6) {
+            revLevels[idx1] = (float)cos(angle) * gain;
+            revLevels[idx2] = (float)sin(angle) * gain;
+        } else {
+            MILO_ASSERT(-1.0 <= mPan && mPan <= 1.0, 0x3ee);
+            revLevels[0] = (float)cos(angle) * gain;
+            revLevels[1] = (float)cos(angle) * gain;
+        }
+        HRESULT hr = GetVoice()->SetOutputMatrix(
+            TheXboxSynth->GetReverbVoice(), 1, numChannels, revLevels, 0
+        );
+        MILO_ASSERT(SUCCEEDED(hr), 0x3f5);
     }
 }

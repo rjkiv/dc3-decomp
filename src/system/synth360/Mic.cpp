@@ -45,8 +45,8 @@ static float gRemoteGain = 3.0f;
 static const float kMax16 = 32767;
 static const float kLagIdealWireless = 2700.0f;
 static const XUID TheEnigmaticDoctorChoadstein = 0xDEADBEEFFACEF0;
-static const float kLagIdealWired = 1800.0f;
 static const float kLagDelta = 300;
+static const float kLagIdealWired = 1800.0f;
 static const float kNetTimerSpoolMs = 100;
 
 #pragma region ChatReceiver
@@ -77,6 +77,63 @@ void ChatReceiver::ActivateProcessing(bool b1) {
             hr = mXHV->UnregisterLocalTalker(mPad);
             DX_ASSERT(hr, 0x413);
         }
+    }
+}
+
+void ChatReceiver::ProcessChatData(void *vdata, unsigned int size, int *voiceDetected) {
+    float scaled = gLowCut * (PI / 8000.0f);
+    float sine1 = Sine(scaled + PI / 2);
+    float neg2sine = sine1 * -2.0f;
+    float pos2sine = -neg2sine;
+    float sine2 = Sine(scaled + PI / 2);
+    float t1 = sine2 * 8.0f - 7.0f;
+    float t2 = t1 * 4.0f;
+    float t3 = neg2sine * neg2sine - t2;
+    float feedback = (pos2sine - sqrtf(t3)) * 0.5f;
+    float prev = mDelay;
+    float fb = mFB;
+    float gain = (feedback + 1.0f) * 0.5f;
+    short *p = (short *)vdata;
+    for (int i = 0; i < size / 2; i++) {
+        short sample = p[i];
+        fb *= feedback;
+        float v = (sample - prev) * gain * 2.0f + fb;
+        v = Clamp(-kMax16, kMax16, v);
+        short out = v;
+        fb = out;
+        p[i] = out;
+        prev = sample;
+    }
+    mFB = fb;
+    mDelay = prev;
+    *voiceDetected = 1;
+    short max = 0;
+    short min = 0;
+    float localGain = DbToRatio(gLocalGain);
+    short *q = (short *)vdata;
+    for (int i = 0; i < size / 2; i++) {
+        short sample = q[i];
+        if (sample >= max) {
+            max = sample;
+        }
+        if (sample < min) {
+            min = sample;
+        }
+        q[i] = sample * localGain;
+    }
+    if (max * (1.0f / kMax16) > DbToRatio(gNoiseThreshold)
+        || min * (1.0f / kMax16) < -DbToRatio(gNoiseThreshold)) {
+        mHoldFrames = gHoldFrames;
+    } else {
+        if (mHoldFrames > 0) {
+            mHoldFrames--;
+        } else {
+            *voiceDetected = 0;
+            return;
+        }
+    }
+    if (*voiceDetected) {
+        mFramesTalking = 5;
     }
 }
 
@@ -267,8 +324,14 @@ void MicXbox::ReadChatBuffer(void *vdata, unsigned int size) {
         unsigned int val = size / sizeof(short);
         if (mChatBuffer.size() >= val * 3) {
             short *sdata = (short *)vdata;
-            for (unsigned int i = 0; i < val; i++) {
-                sdata[i] = mChatBuffer[i * 3];
+            unsigned int i = 0;
+            if (val != 0) {
+                short *src = mChatBuffer.begin();
+                short *dst = sdata;
+                do {
+                    *dst++ = *src;
+                    src += 3;
+                } while (++i < val);
             }
             mChatBuffer.erase(mChatBuffer.begin(), mChatBuffer.begin() + val * 3);
         }
@@ -277,7 +340,44 @@ void MicXbox::ReadChatBuffer(void *vdata, unsigned int size) {
 
 void MicXbox::Poll() {
     if (mVoice && mVoice->IsPlaying()) {
-        // stuff and things
+        int i1 = (int)(mPlaybackWritePtr - mPlaybackBuffer);
+        i1 -= mVoice->GetAddr();
+        mLastLag = ModRange(mLastLag - 6144.0f, mLastLag + 6144.0f, (float)i1);
+        mAvgLag = mAvgLag * 0.9f + mLastLag * 0.1f;
+        if (mLastLag > 12288.0f && mAvgLag > 12288.0f) {
+            mLastLag -= 12288.0f;
+            mAvgLag -= 12288.0f;
+        }
+        if (mLastLag < -12288.0f && mAvgLag < -12288.0f) {
+            mLastLag += 12288.0f;
+            mAvgLag += 12288.0f;
+        }
+        float avg = ModRange(
+            (mIsWireless ? kLagIdealWireless : kLagIdealWired) - 600.0f,
+            (mIsWireless ? kLagIdealWireless : kLagIdealWired) - 600.0f + 12288.0f,
+            mAvgLag
+        );
+        float volume = mMute ? 0.0f : mVolume;
+        if (avg > (mIsWireless ? kLagIdealWireless : kLagIdealWired) + 600.0f) {
+            mVoiceSpeed = mVoiceSpeed > 1.0f ? 1.08f : 0.92f;
+            volume = 0.0f;
+        } else if (avg > (mIsWireless ? kLagIdealWireless : kLagIdealWired) + 150.0f) {
+            mVoiceSpeed = 1.0002f;
+        } else if (avg < (mIsWireless ? kLagIdealWireless : kLagIdealWired) - 150.0f) {
+            mVoiceSpeed = 0.9998f;
+        } else if (avg > (mIsWireless ? kLagIdealWireless : kLagIdealWired) + kLagDelta) {
+            mVoiceSpeed = 1.0006f;
+        } else if (avg < (mIsWireless ? kLagIdealWireless : kLagIdealWired) - kLagDelta) {
+            mVoiceSpeed = 0.9994f;
+        } else if ((mVoiceSpeed > 1.0f
+                    && avg < (mIsWireless ? kLagIdealWireless : kLagIdealWired) * 0.5f)
+                   || (mVoiceSpeed < 1.0f
+                       && avg
+                           > (mIsWireless ? kLagIdealWireless : kLagIdealWired) * 0.5f)) {
+            mVoiceSpeed = 1.0f;
+        }
+        mVoice->SetVolume(volume);
+        mVoice->SetSpeed(mVoiceSpeed);
     }
     if (mChangeNotify) {
         if (GetType() != mLastType) {
