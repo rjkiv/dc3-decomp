@@ -75,16 +75,13 @@ void MakeScale(const Hmx::Matrix3 &m, Vector3 &v) {
 void MakeEulerScale(const Hmx::Matrix3 &m1, Vector3 &v2, Vector3 &v3) {
     MakeScale(m1, v3);
     Hmx::Matrix3 m38;
-    m38.z.z = 0;
-    m38.x.z = v3.x ? 1.0f / v3.x : m38.z.z;
+    float zero = 0.0f;
+    m38.z.z = zero;
+    m38.x.z = v3.x ? 1.0f / v3.x : zero;
     Scale(m1.x, m38.x.z, m38.x);
-    if (v3.y != 0) {
-        m38.y.z = 1.0f / v3.y;
-    }
+    m38.y.z = v3.y ? 1.0f / v3.y : zero;
     Scale(m1.y, m38.y.z, m38.y);
-    if (v3.z != 0) {
-        m38.z.z = 1.0f / v3.z;
-    }
+    m38.z.z = v3.z ? 1.0f / v3.z : zero;
     Scale(m1.z, m38.z.z, m38.z);
     MakeEuler(m38, v2);
 }
@@ -159,13 +156,13 @@ void MakeRotMatrix(const Vector3 &v, Hmx::Matrix3 &mtx, bool lookup) {
 
     mtx.y.z = xsin;
     mtx.y.y = xcos * zcos;
-    mtx.x.x = -(xsin * ysin * zsin - ycos * zcos);
+    mtx.x.x = ycos * zcos - (ysin * zsin) * xsin;
     mtx.z.z = xcos * ycos;
-    mtx.x.y = xsin * ysin * zcos + ycos * zsin;
+    mtx.z.y = ysin * zsin - (ycos * zcos) * xsin;
+    mtx.z.x = ysin * zcos + (ycos * zsin) * xsin;
     mtx.x.z = -(xcos * ysin);
     mtx.y.x = -(xcos * zsin);
-    mtx.z.y = -(ycos * zcos * xsin + ysin * zsin);
-    mtx.z.x = ycos * zsin * xsin + ysin * zcos;
+    mtx.x.y = ycos * zsin + (ysin * zcos) * xsin;
 }
 
 void MakeRotMatrix(const Vector3 &v1, const Vector3 &v2, Hmx::Matrix3 &mtx) {
@@ -212,7 +209,8 @@ void MakeRotQuat(const Vector3 &v1, const Vector3 &v2, Hmx::Quat &q) {
     Vector3 vec;
     Cross(v1, v2, vec);
     float sq = std::sqrt(LengthSquared(v1) * LengthSquared(v2));
-    float sq2 = std::sqrt(0.5f + ((Dot(v1, v2) / 2.0f) / sq));
+    float dot = (v1.x * v2.x + v1.y * v2.y) + v1.z * v2.z;
+    float sq2 = std::sqrt((dot / sq + 1.0f) * 0.5f);
     if (sq2 > 1e-7f) {
         float f1 = 0.5f / (sq * sq2);
         q.Set(vec.x * f1, vec.y * f1, vec.z * f1, sq2);
@@ -231,19 +229,23 @@ void MakeRotQuatUnitX(const Vector3 &vec, Hmx::Quat &q) {
 }
 
 void Multiply(const Vector3 &vin, const Hmx::Quat &q, Vector3 &vout) {
+    float qw = q.w;
+    float qx = q.x;
+    float qy = q.y;
+    float qz = q.z;
+    float yw = qy * qw;
+    float xz = qx * qz;
+    float xw = qx * qw;
+    float zw = qz * qw;
+    float xy = qx * qy;
+    float yz = qz * qy;
+    float xx = -qx * qx;
+    float yy = -qy * qy;
+    float zz = -qz * qz;
     vout.Set(
-        (vin.z * (q.w * q.y + q.x * q.z) + vin.x * (-q.y * q.y + -q.z * q.z)
-         + vin.y * (q.x * q.y - q.w * q.z))
-                * 2.0f
-            + vin.x,
-        (vin.z * (q.y * q.z - q.w * q.x) + vin.x * (q.w * q.z + q.x * q.y)
-         + vin.y * (-q.x * q.x + -q.z * q.z))
-                * 2.0f
-            + vin.y,
-        (vin.z * (-q.x * q.x + -q.y * q.y) + vin.x * (q.x * q.z - q.w * q.y)
-         + vin.y * (q.w * q.x + q.y * q.z))
-                * 2.0f
-            + vin.z
+        (vin.z * (yw + xz) + vin.x * (yy + zz) + vin.y * (xy - zw)) * 2.0f + vin.x,
+        (vin.z * (yz - xw) + vin.x * (zw + xy) + vin.y * (xx + zz)) * 2.0f + vin.y,
+        (vin.z * (xx + yy) + vin.x * (xz - yw) + vin.y * (xw + yz)) * 2.0f + vin.z
     );
 }
 
@@ -254,16 +256,22 @@ void FastInterp(const Hmx::Quat &q1, const Hmx::Quat &q2, float f, Hmx::Quat &qo
     } else if (f == 1) {
         qout = q2;
         return;
-    } else if (q1 * q2 < 0) {
-        qout.x = -(f * (q2.x + q1.x) - q1.x);
-        qout.y = -(f * (q2.y + q1.y) - q1.y);
-        qout.z = -(f * (q2.z + q1.z) - q1.z);
-        qout.w = -(f * (q2.w + q1.w) - q1.w);
     } else {
-        qout.x = f * (q2.x - q1.x) + q1.x;
-        qout.y = f * (q2.y - q1.y) + q1.y;
-        qout.z = f * (q2.z - q1.z) + q1.z;
-        qout.w = f * (q2.w - q1.w) + q1.w;
+        float px = q1.x * q2.x;
+        float py = q1.y * q2.y;
+        float pz = q1.z * q2.z;
+        float pw = q1.w * q2.w;
+        if (px + py + pz + pw < 0) {
+            qout.x = -(f * (q2.x + q1.x) - q1.x);
+            qout.y = -(f * (q2.y + q1.y) - q1.y);
+            qout.z = -(f * (q2.z + q1.z) - q1.z);
+            qout.w = -(f * (q2.w + q1.w) - q1.w);
+        } else {
+            qout.x = f * (q2.x - q1.x) + q1.x;
+            qout.y = f * (q2.y - q1.y) + q1.y;
+            qout.z = f * (q2.z - q1.z) + q1.z;
+            qout.w = f * (q2.w - q1.w) + q1.w;
+        }
     }
     Normalize(qout, qout);
 }
@@ -294,16 +302,80 @@ void Nlerp(const Hmx::Quat &q1, const Hmx::Quat &q2, float f, Hmx::Quat &qout) {
     } else if (f == 1) {
         qout = q2;
         return;
-    } else if (q1 * q2 < 0) {
-        qout.x = -((q1.x + q2.x) * f - q1.x);
-        qout.y = -((q1.y + q2.y) * f - q1.y);
-        qout.z = -((q1.z + q2.z) * f - q1.z);
-        qout.w = -((q1.w + q2.w) * f - q1.w);
     } else {
-        qout.x = -((q1.x - q2.x) * f - q1.x);
-        qout.y = -((q1.y - q2.y) * f - q1.y);
-        qout.z = -((q1.z - q2.z) * f - q1.z);
-        qout.w = -((q1.w - q2.w) * f - q1.w);
+        float px = q1.x * q2.x;
+        float py = q1.y * q2.y;
+        float pz = q1.z * q2.z;
+        float pw = q1.w * q2.w;
+        if (px + py + pz + pw < 0) {
+            qout.x = -((q1.x + q2.x) * f - q1.x);
+            qout.y = -((q1.y + q2.y) * f - q1.y);
+            qout.z = -((q1.z + q2.z) * f - q1.z);
+            qout.w = -((q1.w + q2.w) * f - q1.w);
+        } else {
+            qout.x = -((q1.x - q2.x) * f - q1.x);
+            qout.y = -((q1.y - q2.y) * f - q1.y);
+            qout.z = -((q1.z - q2.z) * f - q1.z);
+            qout.w = -((q1.w - q2.w) * f - q1.w);
+        }
     }
     Normalize(qout, qout);
+}
+
+void Hmx::Quat::Set(const Matrix3 &m) {
+    float fTrace = m.x.x + m.y.y + m.z.z;
+    if (fTrace > 0.0f) {
+        float fRoot = sqrtf(fTrace + 1.0f);
+        w = fRoot * 0.5f;
+        fRoot = 0.5f / fRoot;
+        x = (m.y.z - m.z.y) * fRoot;
+        y = (m.z.x - m.x.z) * fRoot;
+        z = (m.x.y - m.y.x) * fRoot;
+    } else {
+        const Vector3 *prows = &m.x;
+        int i = 0;
+        int an[3] = { 1, 2, 0 };
+        if (m.y.y > m.x.x)
+            i = 1;
+        if (m.z.z > prows[i][i])
+            i = 2;
+        int j = an[i];
+        int k = an[j];
+        float fRoot = sqrtf(1.0f + (prows[i][i] - prows[j][j] - prows[k][k]));
+        (*this)[i] = fRoot * 0.5f;
+        float fInv = 0.0f;
+        if (fRoot != 0.0f)
+            fInv = 0.5f / fRoot;
+        w = (prows[j][k] - prows[k][j]) * fInv;
+        (*this)[j] = (prows[j][i] + prows[i][j]) * fInv;
+        (*this)[k] = (prows[i][k] + prows[k][i]) * fInv;
+    }
+}
+
+void Hmx::Quat::Set(const Vector3 &v) {
+    float halfX = v.x / 2;
+    float halfY = v.y / 2;
+    float halfZ = v.z / 2;
+    float sinX = Sine(halfX);
+    float cosX = Cosine(halfX);
+    float sinY = Sine(halfY);
+    float cosY = Cosine(halfY);
+    y = sinY * cosX;
+    z = sinY * sinX;
+    x = cosY * sinX;
+    w = cosY * cosX;
+    float sinZ = Sine(halfZ);
+    float cosZ = Cosine(halfZ);
+    float oz = z;
+    float oy = y;
+    float ow = w;
+    float ox = x;
+    float nw = ow * cosZ - oz * sinZ;
+    float nx = ox * cosZ - oy * sinZ;
+    float ny = ox * sinZ + oy * cosZ;
+    float nz = ow * sinZ + oz * cosZ;
+    w = nw;
+    x = nx;
+    y = ny;
+    z = nz;
 }
