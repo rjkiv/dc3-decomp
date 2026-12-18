@@ -856,7 +856,7 @@
             "system/world/FreeCamera.cpp": "Matching",
             "system/world/Instance.cpp": "NonMatching",
             "system/world/LightHue.cpp": "Matching",
-            "system/world/LightPreset.cpp": "NonMatching",
+            "system/world/LightPreset.cpp": "Matching",
             "system/world/LightPresetManager.cpp": "Matching",
             "system/world/PhysicsManager.cpp": "Matching",
             "system/world/PhysicsVolume.cpp": "Matching",

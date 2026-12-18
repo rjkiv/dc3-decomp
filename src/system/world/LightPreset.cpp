@@ -1207,37 +1207,36 @@ FORCEINLINE float ComputeSpotBlend(int i, float f) {
 }
 
 void LightPreset::Animate(float blend) {
-    if (1.1920929E-07f <= blend) {
-        MILO_ASSERT(mSpotlights.size() == mSpotlightState.size(), 0x35a);
-        for (unsigned int i = 0; i != mSpotlights.size(); i++) {
-            if (mSpotlights[i]->GetAnimateFromPreset()) {
-                float spotBlend = ComputeSpotBlend(i, blend);
-                if (spotBlend >= 1.1920929E-7f) {
-                    AnimateSpotFromPreset(mSpotlights[i], mSpotlightState[i], spotBlend);
-                }
+    if (blend < 1.1920929E-7f)
+        return;
+    MILO_ASSERT(mSpotlights.size() == mSpotlightState.size(), 0x35a);
+    int quintileIdx = 0;
+    int stateIdx = 0;
+    for (unsigned int i = 0; i != mSpotlights.size(); i++, quintileIdx++, stateIdx++) {
+        if (mSpotlights[i]->GetAnimateFromPreset()) {
+            float spotBlend = ComputeSpotBlend(quintileIdx, blend);
+            if (spotBlend >= 1.1920929E-7f) {
+                AnimateSpotFromPreset(mSpotlights[i], mSpotlightState[stateIdx], spotBlend);
             }
         }
-
-        MILO_ASSERT(mEnvironments.size() == mEnvironmentState.size(), 0x36c);
-        for (unsigned int i = 0; i != mEnvironments.size(); i++) {
-            if (mEnvironments[i]->GetAnimateFromPreset()) {
-                AnimateEnvFromPreset(mEnvironments[i], mEnvironmentState[i], blend);
-            }
+    }
+    MILO_ASSERT(mEnvironments.size() == mEnvironmentState.size(), 0x36c);
+    for (unsigned int i = 0; i != mEnvironments.size(); i++) {
+        if (mEnvironments[i]->GetAnimateFromPreset()) {
+            AnimateEnvFromPreset(mEnvironments[i], mEnvironmentState[i], blend);
         }
-
-        MILO_ASSERT(mLights.size() == mLightState.size(), 0x375);
-        for (unsigned int i = 0; i != mLights.size(); i++) {
-            if (mLights[i]->GetAnimateFromPreset()) {
-                AnimateLightFromPreset(mLights[i], mLightState[i], blend);
-            }
+    }
+    MILO_ASSERT(mLights.size() == mLightState.size(), 0x375);
+    for (unsigned int i = 0; i != mLights.size(); i++) {
+        if (mLights[i]->GetAnimateFromPreset()) {
+            AnimateLightFromPreset(mLights[i], mLightState[i], blend);
         }
-
-        MILO_ASSERT(mSpotlightDrawers.size() == mSpotlightDrawerState.size(), 0x37e);
-        for (unsigned int i = 0; i != mSpotlightDrawers.size(); i++) {
-            AnimateSpotlightDrawerFromPreset(
-                mSpotlightDrawers[i], mSpotlightDrawerState[i], blend
-            );
-        }
+    }
+    MILO_ASSERT(mSpotlightDrawers.size() == mSpotlightDrawerState.size(), 0x37e);
+    for (unsigned int i = 0; i != mSpotlightDrawers.size(); i++) {
+        AnimateSpotlightDrawerFromPreset(
+            mSpotlightDrawers[i], mSpotlightDrawerState[i], blend
+        );
     }
 }
 
