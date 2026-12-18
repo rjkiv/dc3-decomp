@@ -66,6 +66,42 @@ BinStream &operator>>(BinStream &bs, BSPNode *&node) {
     return bs;
 }
 
+void Sphere::GrowToContain(const Sphere &s) {
+    if (s.radius == 0.0f) {
+        return;
+    }
+    if (radius == 0.0f) {
+        center = s.center;
+        radius = s.radius;
+        return;
+    }
+    float dy = s.center.y - center.y;
+    float dx = s.center.x - center.x;
+    float dz = s.center.z - center.z;
+    float dist = sqrtf(dx * dx + dz * dz + dy * dy);
+    if (s.radius + dist <= radius) {
+        return;
+    }
+    if (radius + dist < s.radius) {
+        center = s.center;
+        radius = s.radius;
+        return;
+    }
+    if (dist == 0.0f) {
+        return;
+    }
+    float inv = 1.0f / dist;
+    float sr = s.radius;
+    float r = radius;
+    Vector3 offa, offb, a, b;
+    offa.Set((dx * inv) * r, r * (inv * dy), (dz * inv) * r);
+    offb.Set(sr * (dx * inv), sr * (inv * dy), (dz * inv) * sr);
+    a.Set(center.x - offa.x, center.y - offa.y, center.z - offa.z);
+    b.Set(s.center.x + offb.x, s.center.y + offb.y, s.center.z + offb.z);
+    Interp(a, b, 0.5f, center);
+    radius = (dist + s.radius + radius) * 0.5f;
+}
+
 void Box::Extend(float scale) {
     mMin.x -= scale;
     mMin.y -= scale;
@@ -286,30 +322,184 @@ bool CheckBSPTree(const BSPNode *node, const Box &box) {
     // sixth and final intersect check
 }
 
+void BSPFace::OnSide(const Plane &plane, bool &bPositive, bool &bNegative) {
+    bPositive = false;
+    bNegative = false;
+    for (auto it = p.points.begin(); it != p.points.end(); ++it) {
+        Vector3 v(it->x, it->y, 0.0f);
+        Multiply(v, t, v);
+        float dist = plane.a * v.x + plane.b * v.y;
+        dist += plane.c * v.z + plane.d;
+        if (dist > gBSPPosTol) {
+            bPositive = true;
+        }
+        if (dist < -gBSPPosTol) {
+            bNegative = true;
+        }
+    }
+}
+
+bool operator<(const BSPFace &a, const BSPFace &b) { return a.area > b.area; }
+
+bool MakeBSPTree(BSPNode *&node, std::list<BSPFace> &faces, int depth) {
+    if (faces.empty()) {
+        node = nullptr;
+        return true;
+    }
+    if (depth + 1 > gBSPMaxDepth) {
+        MILO_NOTIFY("Bsp too deep");
+        return false;
+    }
+    node = new BSPNode();
+    faces.sort(std::less<BSPFace>());
+    int numFaces = faces.size();
+    float bestScore = -1.0f;
+    int numCandidates = 0;
+    bool bPositive;
+    bool bNegative;
+    for (std::list<BSPFace>::iterator it = faces.begin(), itEnd = faces.end();
+         it != itEnd;
+         ++it, ++numCandidates) {
+        if (numCandidates >= gBSPMaxCandidates)
+            break;
+        std::list<Plane>::iterator pl = it->planes.begin();
+        if (pl == it->planes.end())
+            continue;
+        for (; pl != it->planes.end(); ++pl) {
+            float areaPos = 0.0f;
+            float areaNeg = 0.0f;
+            int numPos = 0;
+            int numNeg = 0;
+            int numBoth = 0;
+            if (numFaces == 1) {
+                bestScore = 0.0f;
+                node->plane = *pl;
+                break;
+            }
+            std::list<BSPFace>::iterator f = faces.begin();
+            for (; f != faces.end(); ++f) {
+                f->OnSide(*pl, bPositive, bNegative);
+                if (bPositive || bNegative) {
+                    if (bNegative) {
+                        areaNeg += f->area;
+                        numNeg++;
+                        if (bPositive) {
+                            numBoth++;
+                            areaPos += f->area;
+                            numPos++;
+                        }
+                    } else {
+                        areaPos += f->area;
+                        numPos++;
+                    }
+                } else {
+                    const Vector3 &z = f->t.m.z;
+                    if (std::fabs(pl->a * z.x + pl->b * z.y + pl->c * z.z) < gBSPDirTol) {
+                        break;
+                    }
+                }
+            }
+            if (f != faces.end()) {
+                numCandidates--;
+                continue;
+            }
+            float posPow = pow((numBoth + numPos), 0.6f);
+            float negPow = pow((numBoth + numNeg), 0.6f);
+            float score = posPow * areaPos + negPow * areaNeg;
+            if (numPos < numFaces && numNeg < numFaces
+                && (bestScore < 0.0f || score < bestScore)) {
+                bestScore = score;
+                node->plane = *pl;
+            }
+        }
+    }
+    if (bestScore < 0.0f) {
+        MILO_NOTIFY("Couldn't find candidate plane");
+        return false;
+    }
+    std::list<BSPFace> frontFaces;
+    std::list<BSPFace> backFaces;
+    for (std::list<BSPFace>::iterator it = faces.begin(); it != faces.end();) {
+        it->OnSide(node->plane, bNegative, bPositive);
+        if (!bNegative && !bPositive) {
+            it = faces.erase(it);
+        } else if (!bPositive) {
+            frontFaces.splice(frontFaces.end(), faces, it++);
+        } else if (!bNegative) {
+            backFaces.splice(backFaces.end(), faces, it++);
+        } else {
+            Hmx::Ray ray;
+            Intersect(it->t, node->plane, ray);
+            BSPFace newFace;
+            newFace.t = it->t;
+            Clip(it->p, ray, newFace.p);
+            if (newFace.p.points.size() > 2) {
+                newFace.Update();
+                frontFaces.insert(frontFaces.end(), newFace);
+            }
+            ray.dir.x = -ray.dir.x;
+            ray.dir.y = -ray.dir.y;
+            Clip(it->p, ray, it->p);
+            if (it->p.points.size() > 2) {
+                it->Update();
+                backFaces.splice(backFaces.end(), faces, it++);
+            }
+        }
+    }
+    if (!MakeBSPTree(node->front, frontFaces, depth + 1)) {
+        return false;
+    }
+    if (!MakeBSPTree(node->back, backFaces, depth + 1)) {
+        return false;
+    }
+    return true;
+}
+
 void BSPFace::Update() {
     MILO_ASSERT(p.points.size() > 2, 1730);
     // recalculate area
     area = 0.0f;
     const auto &points = p.points;
-    for (auto p1 = points.begin(), p2 = p1 + 1, p3 = p1 + 2; p3 != points.end();
+    for (auto p2 = points.begin() + 1, p3 = p2 + 1, p1 = points.begin();
+         p3 != points.end();
          p2 = p3++) {
-        float x2y1 = p2->x * p1->y, y3x1 = p3->y * p1->x;
-        float x3y2 = p3->x * p2->y;
-        float f10 = p2->y * p1->x - x2y1;
-        float f11 = p3->x * p1->y - y3x1;
-        float f13 = p3->y * p2->x - x3y2;
-        f13 += f10 + f11;
-        area += f13 * 0.5f;
+        float s1 = p2->y * p1->x;
+        float s2 = p2->x * p1->y;
+        float s3 = p3->x * p1->y;
+        float s4 = p3->y * p1->x;
+        float s5 = p3->y * p2->x;
+        float s6 = p3->x * p2->y;
+        float d12 = (s1 - s2) + (s3 - s4);
+        area += (d12 + (s5 - s6)) * 0.5f;
     }
     // recalculate planes
     planes.clear();
+    const Vector3 &nz = t.m.z;
     Plane p;
-    p.Set(t.v, t.m.z);
+    p.Set(t.v, nz);
+    p.d = -Dot(nz, t.v);
     planes.push_back(p);
     Vector3 basis(points.rbegin()->x, points.rbegin()->y, 0);
     Multiply(basis, t, basis);
-    FOREACH_CONST (p, points)
-        ;
+    FOREACH_CONST (p, points) {
+        Vector3 v(p->x, p->y, 0);
+        Multiply(v, t, v);
+        float dx = v.x - basis.x;
+        float dy = v.y - basis.y;
+        float dz = v.z - basis.z;
+        bool bSame = dx == 0.0f && dy == 0.0f && dz == 0.0f;
+        if (!bSame) {
+            Vector3 cross;
+            cross.y = nz.x * dz - nz.z * dx;
+            cross.x = nz.z * dy - nz.y * dz;
+            cross.z = nz.y * dx - nz.x * dy;
+            Normalize(cross, cross);
+            Plane p2;
+            p2.Set(v, cross);
+            planes.push_back(p2);
+            basis = v;
+        }
+    }
 }
 
 void MultiplyEq(BSPNode *n, const Transform &t) {
@@ -881,8 +1071,56 @@ void Multiply(const Plane &a, const Transform &b, Plane &c) {
     Hmx::Matrix3 m;
     FastInvert(b.m, m);
     Vector3 vmult;
-    Multiply(m, a.AsVector4().AsVector3(), vmult);
+    float dx = m.x.z * a.c + m.x.x * a.a + m.x.y * a.b;
+    float dy = m.y.z * a.c + m.y.x * a.a + m.y.y * a.b;
+    float dz = m.z.z * a.c + m.z.x * a.a + m.z.y * a.b;
+    vmult.Set(dx, dy, dz);
     Vector3 on;
     Multiply(a.On(), b, on);
     c.Set(on, vmult);
+}
+
+void Clip(const Hmx::Polygon &poly, const Hmx::Ray &ray, Hmx::Polygon &out) {
+    if (poly.points.empty()) {
+        out.points.clear();
+        return;
+    }
+    Hmx::Polygon temp;
+    Hmx::Polygon &dst = (&out == &poly) ? temp : out;
+    if (&out != &poly)
+        out.points.clear();
+    dst.points.reserve(poly.points.size() * 2);
+    const Vector2 &dir = ray.dir;
+    const Vector2 *prev = &poly.points.back();
+    Vector2 v;
+    v.y = prev->y - ray.base.y;
+    float prevDist = (prev->y - ray.base.y) * dir.y + ray.dir.x * (prev->x - ray.base.x);
+    for (auto cur = poly.points.begin(); cur != poly.points.end(); ++cur) {
+        v.y = cur->y - ray.base.y;
+        float curDist = v.y * dir.y + ray.dir.x * (cur->x - ray.base.x);
+        if (curDist >= 0.0f) {
+            if (curDist > 0.0f) {
+                if (prevDist < 0.0f) {
+                    float t = prevDist / (prevDist - curDist);
+                    v.y = (cur->y - prev->y) * t + prev->y;
+                    v.x = (cur->x - prev->x) * t + prev->x;
+                    dst.points.push_back(v);
+                }
+                dst.points.push_back(*cur);
+            } else {
+                dst.points.push_back(*cur);
+            }
+        } else {
+            if (prevDist > 0.0f) {
+                float t = prevDist / (prevDist - curDist);
+                v.y = (cur->y - prev->y) * t + prev->y;
+                v.x = (cur->x - prev->x) * t + prev->x;
+                dst.points.push_back(v);
+            }
+        }
+        prev = &*cur;
+        prevDist = curDist;
+    }
+    if (&out == &poly)
+        out.points = temp.points;
 }
